@@ -4,9 +4,9 @@
 
 **A private, local-first reader and audiobook player for the books you already own.**
 
-Open any PDF, EPUB, Markdown or text file. Read it on screen, have it read aloud in a
-neural voice, OCR the scanned pages, and — for textbooks, when you ask — get study aids
-from a local or cloud model.
+Open any PDF, EPUB, Markdown or text file. Read it on screen, have it read aloud (in a
+neural voice when Piper is installed), OCR scanned PDF pages, and — for textbooks, when you
+ask — get study aids from a local or cloud model.
 
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
 reaches a third party unless you name a cloud provider yourself.
@@ -21,7 +21,7 @@ cd app && flutter run -d linux     # or -d macos, -d windows
 
 Every reader app wants your library in its cloud. This one is built the other way around:
 the library stays a folder on your disk, speech and OCR run as local processes, and the AI
-layer defaults to a model on your own machine. The cloud is one clearly-marked door, not
+layer defaults to a model on your own machine. The cloud is one clearly marked door, not
 the floor you are standing on.
 
 That constraint drives the whole design — see [The privacy boundary](#the-privacy-boundary).
@@ -32,21 +32,22 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 
 | | |
 |---|---|
-| **Reads any format you own** | PDF with real page rendering, EPUB parsed from the OPF spine, Markdown rendered properly, plain text — all paginated so page numbers, resume and page ranges behave identically |
-| **Reads aloud, well** | Neural speech via Piper on Linux and Windows (the system voice on macOS, where Piper's pip build is currently broken upstream), chunked and pipelined so audio starts in about a second rather than ten; espeak-ng as a fallback |
-| **Follows along** | Sentence-level highlighting with auto-scroll, and tapping any sentence starts reading from there |
-| **Handles scanned books** | Pages with no embedded text are detected and OCRed with Tesseract at 300 dpi, then cached so it never happens twice |
-| **Keeps playing** | Background audio with lock-screen and headset controls, a sleep timer that stops on a sentence boundary, and a Car Mode built for glanceable use |
-| **Studies with you** | Five AI modes — summary, learning, interview prep, flashcards, key terms — over four output lengths and six providers |
-| **Remembers** | Bookmarks, highlights and notes with Markdown export; resume position per book; reading streaks and a 14-day sparkline |
-| **Exports audiobooks** | Any book to one `.m4b` with chapter markers, rendered by Piper and encoded by ffmpeg |
-| **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to everything it says |
-| **Keyboard-first on desktop** | Space play/pause, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search, Esc back — the same keys as Car Mode |
-| **Looks up words** | Built-in dictionary, no round trip to a browser |
+| **Reads four formats** | PDF with real page rendering, EPUB parsed from the OPF spine, and Markdown and plain text shown as written (Markdown notation is not rendered). The last three get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
+| **Reads aloud** | Neural speech through Piper, synthesised a few chunks ahead so playback starts before the whole page is ready. Without Piper: espeak-ng via speech-dispatcher on Linux, the system voice on macOS and Windows |
+| **Follows along** | With Piper, sentence-level highlighting with auto-scroll. Tap a sentence to start reading from it |
+| **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
+| **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
+| **Studies with you** | Five AI modes — summary, learning, interview prep, flashcards, key terms — over four output lengths and six providers, with streamed and cached answers |
+| **Remembers** | Bookmarks and saved highlights with notes (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
+| **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
+| **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by Piper and encoded by ffmpeg |
+| **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to book read-aloud and export |
+| **Keyboard on desktop** | Space play/pause, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search (PDF), Esc back |
+| **Plays your own audio** | Background audio from a folder, or control of other media players (Linux) |
 
-Textbooks and storybooks are told apart by a local text classifier, and the AI layer is
-only ever built for textbooks. It is a gate, not a label: a novel has no code path to a
-model at all.
+A local text classifier guesses what each book is, and the **AI assist** button appears only
+for books typed as textbooks. You can change a book's type yourself; a novel left as a
+storybook has no path to a model.
 
 ---
 
@@ -55,17 +56,19 @@ model at all.
 **Always local** — library scanning, PDF rendering, EPUB parsing, text extraction, OCR,
 speech synthesis, covers, bookmarks, reading stats, and the Ollama model.
 
-**The one crossing** — choosing a cloud provider sends the page range you selected to that
-provider. It is never implicit:
+**The one crossing for book text** — choosing a cloud provider sends the page range you
+selected to that provider. It is never implicit:
 
 - it requires both an explicit provider choice **and** a stored API key;
-- the sheet names the destination and the exact character count *before* sending;
+- the AI panel names the destination before you send, and shows the character count once
+  the request starts;
 - an unknown or corrupt provider setting falls back to Ollama, never to a cloud provider;
 - a failing local model raises an error instead of quietly rerouting your book.
 
-API keys live in the OS secure store — Keychain, Keystore or libsecret — never in
-preferences and never in a file in this repository. `.gitignore` blocks every common book
-and audio format, so an accidental `git add .` cannot leak a library.
+API keys are entered in Settings and kept in the platform's secure store (through
+`flutter_secure_storage`), never in preferences and never in a file in this repository.
+`.gitignore` blocks the common book formats and WAV, MP3 and OGG audio, so an accidental
+`git add .` is unlikely to leak a library. It does not block `.md` books or `.m4b` exports.
 
 ---
 
@@ -73,13 +76,17 @@ and audio format, so an accidental `git add .` cannot leak a library.
 
 ### Download
 
-[Latest release](https://github.com/Developer1010x/audiobook-reader/releases/latest):
+The [latest release](https://github.com/Developer1010x/audiobook-reader/releases/latest)
+checked on 10 December 2026 is v1.0.0, which has **Linux x86_64 only**: `.AppImage`, `.deb`
+and `.tar.gz`. It is older than the source, so some features above may be missing from it.
+
+The release workflow is also set up to build the following on the next `v*` tag. Until
+such a release is published, macOS and Windows users need to run from source.
 
 | Platform | File | Notes |
 |---|---|---|
-| Linux x86_64 | `.AppImage`, `.deb`, `.tar.gz` | |
-| macOS 12+ (Apple silicon and Intel) | `.dmg` | Not notarized: on first launch use System Settings → Privacy & Security → Open Anyway |
-| Windows 10/11 x64 | `.zip` | Not signed: SmartScreen → More info → Run anyway |
+| macOS 12+ | `.dmg` | Not notarised: on first launch use System Settings → Privacy & Security → Open Anyway |
+| Windows | `.zip` | Not signed: SmartScreen → More info → Run anyway |
 
 On first launch, pick your library folder. It is scanned recursively and never written to.
 
@@ -102,19 +109,28 @@ flutter build macos --release     # → build/macos/Build/Products/Release/Audie
 flutter build windows --release   # → build/windows/x64/runner/Release
 ```
 
-Linux prerequisites: `sudo apt install libsecret-1-dev libjsoncpp-dev`. macOS needs
-Xcode and CocoaPods; Windows needs Visual Studio with the C++ desktop workload.
+Linux build packages (the list CI installs):
 
-Packaging manifests for **Flatpak** and **Snap** live in `app/packaging/` and `app/snap/`.
+```bash
+sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+  libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev lld
+```
+
+macOS needs Xcode and CocoaPods; Windows needs Visual Studio with the C++ desktop workload.
+
+Draft packaging manifests for **Flatpak** and **Snap** live in `app/packaging/` and
+`app/snap/`. Neither is built by CI, and the Flatpak manifest still has placeholder
+checksums and sources, so it does not build as it stands.
 
 ### Optional engines
 
-Every one of these is optional. The app degrades gracefully and tells you exactly what to
-install when a feature needs something that is missing.
+Each of these is optional. When a feature needs something that is missing, the app generally
+says what to install.
 
-The commands below are for Linux. On Windows, Settings shows the exact Piper
-commands; on macOS read-aloud uses the system voice, because Piper's pip build
-currently crashes there (its espeak-ng data path is baked in at build time). For
+The commands below are for Linux. On Windows, the Piper commands are in
+`app/lib/services/piper_tts.dart` and are shown if you try to export without Piper. On
+macOS read-aloud uses the system voice unless you already have a working Piper build; the
+source notes that the pip build could not run there when checked on 27 November 2026. For
 audiobook export install ffmpeg. For OCR use `brew install tesseract` (macOS) or
 `winget install UB-Mannheim.TesseractOCR` (Windows), and get Ollama from
 [ollama.com](https://ollama.com).
@@ -135,30 +151,29 @@ ollama pull qwen2.5:1.5b
 
 ## Architecture
 
-Four layers, dependencies running strictly downward. A service never imports a screen,
-which is why every service is testable without a widget tree.
+Four layers, dependencies running downwards. A service never imports a screen.
 
 ```
 ┌─ 1 · UI ───────────────────────────────────────────────────────────┐
 │  library · reader · text_reader · car_mode · settings · sheets      │
 └────────────────────────────┬───────────────────────────────────────┘
-                             │  Book · Bookmark · BookType
+                             │
 ┌─ 2 · Models ───────────────▼───────────────────────────────────────┐
-│  book · library_node · bookmark                                     │
+│  book · library_node · bookmark · annotation                        │
 └────────────────────────────┬───────────────────────────────────────┘
                              │
 ┌─ 3 · Services ─────────────▼───────────────────────────────────────┐
-│  library · reader · text_document · spoken_text · chapter_index     │
-│  classifier ← the gate on the entire AI path                        │
-│  tts → piper · ocr · cover · dictionary · recommender               │
-│  audio/ background handler · sleep_timer · wakeful · media_player   │
+│  library · library_watcher · reader · text_document · chapter_index │
+│  classifier ← decides which books are offered AI                    │
+│  tts → piper · ocr · cover · audiobook_exporter · recommender       │
+│  sleep_timer · wakeful · media_player · mpris · tray                │
 │  settings · stats · theme · concurrency · runtime_env               │
-│  llm/ provider · ai_mode · summary_length · summariser              │
+│  llm/ provider · ai_mode · summary_length · summariser · cache      │
 └────────────────────────────┬───────────────────────────────────────┘
                              │
 ┌─ 4 · Outside ──────────────▼───────────────────────────────────────┐
 │  pdfrx (in-process)                                                 │
-│  piper · tesseract · ollama            (local subprocesses)         │
+│  piper · tesseract · ffmpeg · ollama   (local processes)            │
 │  gemini · groq · openrouter · together · huggingface     (HTTPS)    │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -168,30 +183,28 @@ Four rules hold the design together:
 **Metadata only.** A `Book` carries a path, never content — so scanning a large library
 never opens a file.
 
-**Format stops at the reader.** Both readers hand downstream a plain `List<String>` of
-sentences. Speech, highlighting, bookmarks, stats and AI are therefore format-blind; none
-of them knows what a PDF is.
+**Format stops at the reader.** Speech, bookmarks, stats and AI work from plain strings and
+page numbers, whichever reader produced them.
 
-**Fail loudly, never fall back.** A missing engine reports exactly what to install. A dead
-local model never silently reroutes to the cloud.
+**Never fall back to the cloud.** A dead local model is an error; it never reroutes to a
+cloud provider.
 
-**Cache derived work.** Covers, OCR text and classifications are computed once and stored
-outside the library, which is treated as strictly read-only.
+**Cache derived work.** Covers, OCR text, summaries and classifications are stored outside
+the library, which is treated as read-only.
 
 ### The chunking problem
 
-Every model has a finite context window, and sending a whole chapter in one request **does
-not fail loudly** — the model silently sees part of it and answers confidently about text
-it never read. For a study tool that is the worst possible failure mode.
+Every model has a finite context window, and sending a whole chapter in one request may
+**not fail loudly** — the model sees part of it and answers confidently about text it never
+read. For a study tool that is the worst possible failure mode.
 
-So the summariser estimates tokens against each provider's budget, and when the text does
+So the summariser estimates the size against each provider's budget, and when the text does
 not fit it map-reduces: each chunk is condensed to notes, then the notes are summarised
-into the answer. Chunks split on paragraph boundaries with ~400 characters of overlap, so
-an idea spanning a boundary survives on one side.
+into the answer. Chunks split on paragraph or sentence boundaries where it can, with
+400 characters of overlap, so an idea spanning a boundary survives on one side.
 
-> Ollama defaults to a 2048–4096 token context *regardless of what the model supports*.
-> The app sends `options.num_ctx` explicitly — without it, every multi-page local summary
-> was silently truncated.
+> Ollama's default context can be much smaller than what a model supports, so the app
+> sends `options.num_ctx` explicitly.
 
 ---
 
@@ -201,13 +214,12 @@ an idea spanning a boundary survives on one side.
 cd app && flutter test --concurrency=1
 ```
 
-**198 tests across 17 suites.** Use `--concurrency=1`; the parallel runner can deadlock on
-this suite.
+The Flutter suite has **248 tests in 25 files** (counted from the source). Three skip
+themselves where the host lacks what they need: two wakelock tests need macOS, and one
+export test needs ffmpeg and ffprobe. Use `--concurrency=1`; the CI configuration notes
+that the parallel runner deadlocks on this suite.
 
-No test touches the network or your real library — the EPUB suite builds its own EPUB in
-memory, and the provider tests assert that requests *don't* happen. The classifier suite
-tests its bias explicitly: ties must fall to storybook, because the cheap mistake is hiding
-a feature rather than spending money and sending text to a third party.
+The Python prototype has a further 19 tests in `tests/`; the reader tests need PyMuPDF.
 
 ---
 
@@ -216,16 +228,21 @@ a feature rather than spending money and sending text to a third party.
 ```
 app/            The Flutter application — this is the product
   lib/          main.dart · models/ · services/ · ui/
-  test/         17 suites
+  test/         25 test files
   packaging/    Flatpak manifest, desktop entry, AppStream metainfo
   snap/         snapcraft.yaml
-  README.md     Full technical reference — module table, data flows, provider matrix
-docs/           Icon and screenshots
+  README.md     Technical reference — data flows, provider matrix, toolchain notes
+docs/           Requirements, design and the icon
 src/, tests/    Superseded Python CLI prototype, kept for reference
 ```
 
-**[`app/README.md`](app/README.md)** is the deep reference: every module and its
-responsibility, the data flows, the full provider matrix, and the desktop toolchain notes.
+---
+
+## Documentation
+
+- [Requirements](docs/REQUIREMENTS.md) — purpose, users, functional and non-functional requirements, scope
+- [Design](docs/DESIGN.md) — data flow, module responsibilities, decisions and trade-offs
+- [Technical reference](app/README.md) — data flows, the AI layer, building and testing
 
 ---
 
@@ -240,21 +257,28 @@ responsibility, the data flows, the full provider matrix, and the desktop toolch
 | Together AI | ☁️ | 32,000 | `TOGETHER_API_KEY` |
 | Hugging Face | ☁️ | 16,000 | `HF_TOKEN` |
 
-The four OpenAI-compatible providers share one implementation; only base URL and key
-differ. Temperature is 0.3 throughout — summarising should be faithful, not creative.
+"Key" is the name the key is filed under in the secure store; the app does not read it from
+environment variables. Groq, OpenRouter, Together AI and Hugging Face share one
+OpenAI-compatible implementation. Temperature is 0.3 throughout — summarising should be
+faithful, not creative.
 
 ---
 
 ## Known limitations
 
-- **Mobile is only partly verified.** Piper, Tesseract and Ollama are subprocesses and
-  cannot run on a phone, so mobile gets the system voice, no OCR, and cloud-only AI.
-- **Highlighting is sentence-level, not word-level** — Piper does not expose phoneme
-  timings.
-- **Night mode inverts photographs** along with text.
-- **Duplicate titles are indistinguishable** in shelves and search results.
-- **No summary caching or streaming** — repeating a summary repeats the cost.
-- **No audio export.**
+- **No mobile app.** The repository has no Android or iOS target. Piper, Tesseract and
+  Ollama are run as local programs, so a phone port would need other solutions for them.
+- **Markdown books are shown as raw text** (`## Heading` appears literally). Only AI answers
+  are rendered.
+- **Follow-along highlighting needs Piper**, and is sentence-level, not word-level.
+- **Saved highlights are listed, not painted** on the page.
+- **Continuous read-aloud stops at a scanned page** that has not been OCRed yet; press Play
+  to OCR and read it.
+- **AI assist is offered only for textbooks**, although the type menu also describes
+  documentation, papers and letters as having it.
+- **Media keys work on Linux only** (MPRIS).
+- **Night mode inverts photographs** along with text (PDF).
+- **Duplicate titles look alike** in shelves.
 
 ---
 
