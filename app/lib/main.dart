@@ -1,18 +1,20 @@
+import 'package:audiobook_reader/services/llm/providers/openai_compatible_provider.dart';
+import 'package:audiobook_reader/services/playback/desktop_tray.dart';
+import 'package:audiobook_reader/services/playback/mpris_server.dart';
+import 'package:audiobook_reader/services/preferences/settings_service.dart';
+import 'package:audiobook_reader/services/preferences/stats_service.dart';
+import 'package:audiobook_reader/services/preferences/theme_controller.dart';
+import 'package:audiobook_reader/ui/library/library_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import 'services/desktop_tray.dart';
-import 'services/mpris_server.dart';
-import 'services/settings_service.dart';
-import 'services/stats_service.dart';
-import 'services/theme_controller.dart';
-import 'ui/library_screen.dart';
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  pdfrxFlutterInitialize();
+  await pdfrxFlutterInitialize();
 
   final settings = await SettingsService.load();
+  LocalServerProvider.address =
+      settings.localServerUrl ?? LocalServerProvider.defaultAddress;
   final stats = await StatsService.load();
   final theme = await ThemeController.load();
 

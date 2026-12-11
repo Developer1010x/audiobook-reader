@@ -40,7 +40,7 @@ jobs:
 
       - name: Analyze
         working-directory: app
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
   # Tests run on every OS, not just Linux. The suite touches paths, file IO and
   # binary discovery, which are exactly the things that differ per platform — a

@@ -1,73 +1,59 @@
 import 'dart:io';
 
-/// How a book is read, which decides whether an LLM is ever involved.
-///
-/// This is the core cost/privacy control of the app: a storybook is just read
-/// aloud, start to finish, and never touches a model. Only a textbook offers
-/// explain/summarise, and even then only when the user taps for it.
 /// What kind of document this is, which decides how the app treats it.
 ///
-/// This is not a taxonomy for its own sake — the type drives real behaviour:
-/// whether AI study aids are offered at all, which AI mode makes sense by
-/// default, and how the reader presents the text. A novel and a lab manual want
-/// opposite things from the same app.
+/// It shapes what is recommended next. It does not decide whether AI is on
+/// offer: that is there for every book, and only ever runs when asked.
 enum BookType {
   storybook(
     label: 'Storybook',
     description: 'Fiction and narrative — read start to finish',
-    usesLlm: false,
   ),
 
   textbook(
     label: 'Textbook',
     description: 'Study material — explanations, exercises, diagrams',
-    usesLlm: true,
   ),
 
   documentation(
     label: 'Documentation',
     description: 'Reference and manuals — looked up, not read through',
-    usesLlm: true,
   ),
 
   paper(
     label: 'Paper',
     description: 'Research — abstract, method, results, citations',
-    usesLlm: true,
   ),
 
   letter(
     label: 'Letter',
     description: 'Correspondence, memos and short documents',
-    usesLlm: true,
   ),
 
   notes(
     label: 'Notes',
     description: 'Your own notes and drafts',
-    usesLlm: false,
   ),
 
   magazine(
     label: 'Magazine',
     description: 'Articles and periodicals — browsed by piece',
-    usesLlm: false,
   );
 
   const BookType({
     required this.label,
     required this.description,
-    required this.usesLlm,
   });
 
   final String label;
   final String description;
 
-  /// Whether AI study aids are offered for this kind of document.
-  ///
-  /// A storybook has no path to a model at all: the button is never built, so
-  /// nothing can send a novel to an API by accident.
-  final bool usesLlm;
+  /// Written to inform rather than to be enjoyed or to remember by. The
+  /// classifier wants clear evidence before calling a book one of these.
+  bool get isStudyMaterial => const {
+        BookType.textbook, BookType.documentation, BookType.paper,
+        BookType.letter,
+      }.contains(this);
 
   /// The AI mode that fits this kind of document, used as the starting point
   /// rather than always defaulting to a plain summary.

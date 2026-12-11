@@ -1,11 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:audiobook_reader/core/runtime_env.dart';
+import 'package:audiobook_reader/core/system_info.dart';
+import 'package:audiobook_reader/services/llm/llm_error.dart';
 import 'package:http/http.dart' as http;
-
-import '../runtime_env.dart';
-import '../system_info.dart';
-import 'llm_error.dart';
 
 /// A model the app can offer to install, with what it actually costs to run.
 class ModelOption {
