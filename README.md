@@ -287,7 +287,9 @@ faithful, not creative.
 
 ## Licence
 
-MIT licensed (see LICENSE). No book content is included in this repository.
+The source is MIT licensed (see LICENSE). Downloadable builds that include the natural
+voice also contain espeak-ng, so they are distributed under GPL-3: see
+[the notice](app/assets/licenses/NOTICE.md). No book content is included in this repository.
 
 ---
 

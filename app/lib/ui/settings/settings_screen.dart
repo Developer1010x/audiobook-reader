@@ -477,6 +477,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             onTap: _clearCaches,
           ),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Licences'),
+            onTap: () =>
+                showLicensePage(context: context, applicationName: 'Audier'),
+          ),
         ],
       ),
     );

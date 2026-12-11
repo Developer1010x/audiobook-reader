@@ -82,6 +82,7 @@ flutter:
   # Tray icon: .ico for Windows, PNG for macOS and Linux.
   assets:
     - assets/tray/
+    - assets/licenses/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
