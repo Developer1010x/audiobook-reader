@@ -82,7 +82,7 @@ jobs:
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev lld \
-            libayatana-appindicator3-dev desktop-file-utils
+            libayatana-appindicator3-dev desktop-file-utils file wget
 
       - name: Fetch packages
         working-directory: app
@@ -107,6 +107,71 @@ jobs:
             sleep 30
           done
           exit 1
+
+      # The same packaging as release.yml, from the tested build, so a release
+      # can attach it. Linux only: the other two are packaged elsewhere.
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          VERSION=$(grep '^version:' app/pubspec.yaml | cut -d' ' -f2 | cut -d+ -f1)
+          mkdir -p dist
+          cp -r app/build/linux/x64/release/bundle /tmp/audiobook-reader
+          tar czf "dist/audiobook-reader-$VERSION-linux-x64.tar.gz" -C /tmp audiobook-reader
+
+          A=AppDir
+          mkdir -p $A/usr/bin $A/usr/share/applications $A/usr/share/icons/hicolor/256x256/apps
+          cp -r /tmp/audiobook-reader/* $A/usr/bin/
+          cp app/packaging/linux/*.desktop $A/usr/share/applications/io.github.developer1010x.AudiobookReader.desktop
+          cp app/packaging/linux/*.desktop $A/io.github.developer1010x.AudiobookReader.desktop
+          cp app/packaging/linux/icon-256.png $A/io.github.developer1010x.AudiobookReader.png
+          cp app/packaging/linux/icon-256.png $A/usr/share/icons/hicolor/256x256/apps/io.github.developer1010x.AudiobookReader.png
+          cat > $A/AppRun <<'RUN'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export PATH="$HERE/usr/bin:$PATH"
+          export LD_LIBRARY_PATH="$HERE/usr/bin/lib:$LD_LIBRARY_PATH"
+          exec "$HERE/usr/bin/audiobook_reader" "$@"
+          RUN
+          chmod +x $A/AppRun
+          mkdir -p .appimagetool
+          wget -q -O .appimagetool/appimagetool \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x .appimagetool/appimagetool
+          ARCH=x86_64 ./.appimagetool/appimagetool --appimage-extract-and-run $A \
+            "dist/audiobook-reader-$VERSION-x86_64.AppImage"
+
+          P=debpkg
+          mkdir -p $P/DEBIAN $P/opt/audiobook-reader $P/usr/share/applications $P/usr/bin $P/usr/share/metainfo
+          cp -r /tmp/audiobook-reader/* $P/opt/audiobook-reader/
+          cp app/packaging/linux/*.desktop $P/usr/share/applications/
+          cp app/packaging/linux/*.metainfo.xml $P/usr/share/metainfo/
+          ln -s /opt/audiobook-reader/audiobook_reader $P/usr/bin/audiobook-reader
+          printf '%s\n' \
+            "Package: audiobook-reader" \
+            "Version: $VERSION" \
+            "Section: utils" \
+            "Priority: optional" \
+            "Architecture: amd64" \
+            "Maintainer: S Prajwall Narayana <sprajwalln@gmail.com>" \
+            "Depends: libgtk-3-0, libsecret-1-0, libjsoncpp25 | libjsoncpp-dev, libayatana-appindicator3-1" \
+            "Recommends: tesseract-ocr, ffmpeg" \
+            "Description: Private reader and audiobook player for your own library" \
+            " Read, listen to and study your own books: PDF, EPUB, Markdown and text," \
+            " with a natural voice, follow-along highlighting, text recognition for" \
+            " scans, and optional AI study aids that run locally by default." \
+            > $P/DEBIAN/control
+          dpkg-deb --build --root-owner-group $P "dist/audiobook-reader_${VERSION}_amd64.deb"
+          ls -la dist
+
+      - name: Keep the Linux packages
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
 
       # Kept so a release can be signed and packaged from the tested build.
       - name: Keep the Windows build
