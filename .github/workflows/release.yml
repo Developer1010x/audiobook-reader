@@ -354,10 +354,17 @@ jobs:
             winget install UB-Mannheim.TesseractOCR
             ```
 
-            Local AI is optional and off by default — install Ollama from
-            https://ollama.com to enable it.
+            For the best voice, open Settings → Read-aloud → Get the natural
+            voice (330 MB, once; it then works offline). Exporting a book as an
+            .m4b audiobook also needs ffmpeg.
 
-            On Linux and Windows, for a neural voice rather than the robotic
-            system one, install Piper and a voice — the app shows the exact
-            commands. macOS reads aloud with the system voice. Exporting a book
-            as an .m4b audiobook also needs ffmpeg.
+            AI assist is optional and only runs when you ask. For a private,
+            free one, install Ollama from https://ollama.com; or add your own
+            Claude, OpenAI or Gemini key in Settings. AI answers can be wrong,
+            so check them against the page.
+
+            ## Licence
+
+            Audier's source is MIT. These downloads also contain espeak-ng, so
+            they are distributed under GPL-3: see
+            https://github.com/${{ github.repository }}/blob/${{ needs.version.outputs.tag }}/app/assets/licenses/NOTICE.md
