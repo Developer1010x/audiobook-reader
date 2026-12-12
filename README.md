@@ -10,9 +10,10 @@ natural voice), OCR scanned PDF pages, and — when you ask — get study aids f
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
 reaches a third party unless you name a cloud provider yourself.
 
-```bash
-cd app && flutter run -d linux     # or -d macos, -d windows
-```
+**[Download 2.0.0](https://github.com/Developer1010x/audiobook-reader/releases/latest)** for
+Linux, macOS and Windows · [Get started](#get-started) · [Screenshots](#screenshots)
+
+![A tour of Audier: the library, a PDF, AI assist, a question answered with page numbers, the paused bar, pause options and AI settings](docs/screenshots/tour.gif)
 
 ---
 
@@ -32,20 +33,38 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 | | |
 |---|---|
 | **Reads four formats** | PDF with real page rendering, EPUB parsed from the OPF spine, and Markdown and plain text shown as written (Markdown notation is not rendered). The last three get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
-| **Reads aloud** | Neural speech through Piper, synthesised a few chunks ahead so playback starts before the whole page is ready. Without Piper: espeak-ng via speech-dispatcher on Linux, the system voice on macOS and Windows |
-| **Follows along** | With Piper, sentence-level highlighting with auto-scroll. Tap a sentence to start reading from it |
+| **Reads aloud** | A natural voice (Kokoro, ten narrators) that runs on your computer, downloaded once from Settings. Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
+| **Follows along** | Highlights the sentence being read and scrolls with it. Tap a sentence to start reading from it |
+| **Pauses properly** | Resumes from the same word. Pause for a set time, after this sentence or at the end of the page, and rewind a little after a long break |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
 | **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
-| **Studies with you** | Five AI modes — summary, learning, interview prep, flashcards, key terms — over four output lengths and nine providers, with streamed and cached answers |
+| **Studies with you** | Summaries, flashcards, key terms and more, and questions about the whole book answered with page numbers. Runs on your computer with Ollama, or with your own Claude, OpenAI or Gemini key |
 | **Remembers** | Bookmarks and saved highlights with notes (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
 | **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
-| **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by Piper and encoded by ffmpeg |
+| **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by the natural voice and encoded by ffmpeg |
 | **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to book read-aloud and export |
 | **Keyboard on desktop** | Space play/pause, Shift+Space pause after the sentence, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search (PDF), Esc back |
 | **Plays your own audio** | Background audio from a folder, or control of other media players (Linux) |
 
 The **AI assist** button is on every book and does nothing until you use it. A local text
 classifier guesses what each book is, which only affects what is recommended.
+
+---
+
+## Screenshots
+
+These use public-domain books from [Project Gutenberg](https://www.gutenberg.org).
+
+| | |
+|---|---|
+| ![The library, with Continue reading, suggestions and folders](docs/screenshots/library.png) | ![A PDF page in the reader](docs/screenshots/reader.png) |
+| **Library:** your folder as shelves, with Continue reading, suggestions and a reading streak | **Reader:** PDFs rendered as pages; EPUB, Markdown and text as flowing text |
+| ![The AI assist panel beside the page, with suggested questions](docs/screenshots/ai-assist.png) | ![A question answered with a page citation](docs/screenshots/ask-the-book.png) |
+| **AI assist:** docked beside the page, with suggested questions | **Ask this book:** answers cite their pages and explain how they were found |
+| ![The paused bar over the page](docs/screenshots/paused.png) | ![Pause options](docs/screenshots/pause-options.png) |
+| **Paused:** how long, which page, and Resume | **Pause options:** pause for a while, later, or rewind after a break |
+| ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) | |
+| **AI settings:** Auto uses AI on your computer first | |
 
 ---
 
@@ -73,23 +92,65 @@ API keys are entered in Settings and kept in the platform's secure store (throug
 
 ---
 
-## Install
+## Get started
 
-### Download
+### 1. Install
 
-The [latest release](https://github.com/Developer1010x/audiobook-reader/releases/latest)
-checked on 10 December 2026 is v1.0.0, which has **Linux x86_64 only**: `.AppImage`, `.deb`
-and `.tar.gz`. It is older than the source, so some features above may be missing from it.
+[Download the latest release](https://github.com/Developer1010x/audiobook-reader/releases/latest):
 
-The release workflow is also set up to build the following on the next `v*` tag. Until
-such a release is published, macOS and Windows users need to run from source.
-
-| Platform | File | Notes |
+| Platform | File | First launch |
 |---|---|---|
-| macOS 12+ | `.dmg` | Not notarised: on first launch use System Settings → Privacy & Security → Open Anyway |
-| Windows | `.zip` | Not signed: SmartScreen → More info → Run anyway |
+| **macOS** 12+ (Apple silicon and Intel) | `audiobook-reader-2.0.0-macos.dmg` | Drag Audier to Applications and open it. macOS blocks it once because it is not notarized: go to **System Settings → Privacy & Security → Open Anyway** |
+| **Windows** 10/11 | `audiobook-reader-2.0.0-windows-x64.zip` | Extract the whole zip and run **Install Audier.bat** (choose **More info → Run anyway** if Windows asks). It installs for you alone and adds Start-menu and desktop shortcuts |
+| **Linux**, any distribution | `.AppImage` | `chmod +x audiobook-reader-*.AppImage`, then run it |
+| **Debian / Ubuntu** | `.deb` | `sudo apt install ./audiobook-reader_*_amd64.deb` |
 
-On first launch, pick your library folder. It is scanned recursively and never written to.
+Nothing else is needed: no Python, no packages, no account.
+
+### 2. Choose your books
+
+On first launch, pick the folder where your books are. Audier reads `.pdf`, `.epub`, `.md`
+and `.txt` files in it and all its subfolders, and never changes, moves or uploads them.
+
+No books to hand? This downloads four public-domain ones into a sample folder:
+
+```bash
+mkdir -p ~/Books && cd ~/Books
+curl -LO https://www.gutenberg.org/cache/epub/84/pg84-images-3.epub      # Frankenstein
+curl -LO https://www.gutenberg.org/cache/epub/1342/pg1342-images-3.epub  # Pride and Prejudice
+curl -LO https://www.gutenberg.org/cache/epub/11/pg11.txt                # Alice in Wonderland
+curl -LO https://www.gutenberg.org/files/33283/33283-pdf.pdf             # Calculus Made Easy
+```
+
+### 3. Get the natural voice
+
+Open **Settings → Read-aloud → Get the natural voice**. It is a single 330 MB download;
+after that it works offline. Then open a book and press **Space** or ▶ to listen.
+
+### 4. Set up AI (optional)
+
+AI assist works with any of these. Leave the setting on **Auto** and it picks the AI on
+your computer first.
+
+- **Free and private:** install [Ollama](https://ollama.com), then:
+  ```bash
+  ollama pull qwen2.5:7b          # answers (or llama3.2:3b on a smaller machine)
+  ollama pull nomic-embed-text    # lets "Ask this book" search by meaning
+  ```
+- **Cloud:** add a Claude, OpenAI or Gemini key in **Settings → AI provider**. Only the
+  passages needed for an answer are sent, and Auto asks before using a cloud AI the
+  first time.
+- **Your own server:** LM Studio, llama.cpp or anything OpenAI-compatible, under
+  **My own AI server**.
+
+### Other optional tools
+
+| Tool | For | Install |
+|---|---|---|
+| Tesseract | Reading scanned PDF pages | `brew install tesseract` · `sudo apt install tesseract-ocr` · `winget install UB-Mannheim.TesseractOCR` |
+| ffmpeg | Exporting a book as an `.m4b` audiobook | `brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg` |
+
+The app tells you when a feature needs one of these.
 
 ### Run from source
 
@@ -122,32 +183,6 @@ macOS needs Xcode and CocoaPods; Windows needs Visual Studio with the C++ deskto
 Draft packaging manifests for **Flatpak** and **Snap** live in `app/packaging/` and
 `app/snap/`. Neither is built by CI, and the Flatpak manifest still has placeholder
 checksums and sources, so it does not build as it stands.
-
-### Optional engines
-
-Each of these is optional. When a feature needs something that is missing, the app generally
-says what to install.
-
-The commands below are for Linux. On Windows, the Piper commands are in
-`app/lib/services/speech/piper_tts.dart` and are shown if you try to export without Piper. On
-macOS read-aloud uses the system voice until you get the natural one in Settings; the
-source notes that the pip build could not run there when checked on 27 November 2026. For
-audiobook export install ffmpeg. For OCR use `brew install tesseract` (macOS) or
-`winget install UB-Mannheim.TesseractOCR` (Windows), and get Ollama from
-[ollama.com](https://ollama.com).
-
-```bash
-# Best voice: Settings → Read-aloud → Get the natural voice (all platforms).
-# Piper, below, is an alternative.
-uv venv ~/.local/share/piper-venv
-VIRTUAL_ENV=~/.local/share/piper-venv uv pip install piper-tts
-mkdir -p ~/.local/share/piper-voices && cd ~/.local/share/piper-voices
-~/.local/share/piper-venv/bin/python -m piper.download_voices en_US-lessac-medium
-
-sudo apt install tesseract-ocr                      # OCR for scanned pages
-curl -fsSL https://ollama.com/install.sh | sh       # local LLM; keeps text on-device
-ollama pull qwen2.5:1.5b
-```
 
 ---
 
@@ -275,7 +310,7 @@ faithful, not creative.
   Ollama are run as local programs, so a phone port would need other solutions for them.
 - **Markdown books are shown as raw text** (`## Heading` appears literally). Only AI answers
   are rendered.
-- **Follow-along highlighting needs Piper**, and is sentence-level, not word-level.
+- **Follow-along highlighting** is sentence-level, not word-level. With the Windows or Linux system voice there is none.
 - **Saved highlights are listed, not painted** on the page.
 - **Continuous read-aloud stops at a scanned page** that has not been OCRed yet; press Play
   to OCR and read it.
