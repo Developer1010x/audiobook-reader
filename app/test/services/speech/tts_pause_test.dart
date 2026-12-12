@@ -121,7 +121,9 @@ void main() {
 
   test('the speech runtime still says words it does not know', () {
     // 2.x silently skips them, so every unusual name in a novel would vanish.
-    final lock = File('pubspec.lock').readAsStringSync();
+    // Windows checks files out with \r\n line endings.
+    final lock =
+        File('pubspec.lock').readAsStringSync().replaceAll('\r\n', '\n');
     final version = RegExp(r'\n  sherpa_onnx:\n(?:    .*\n)*?    version: "(\d+)\.')
         .firstMatch(lock)?[1];
     expect(version, '1');
