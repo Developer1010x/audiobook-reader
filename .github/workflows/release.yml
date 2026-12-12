@@ -207,7 +207,12 @@ jobs:
         run: |
           flutter config --enable-macos-desktop
           flutter pub get
-          flutter build macos --release
+          # See ci.yml: CocoaPods' CDN fails on these runners now and then.
+          for attempt in 1 2 3; do
+            flutter build macos --release && break
+            [ $attempt = 3 ] && exit 1
+            sleep 30
+          done
 
       - name: Test
         working-directory: app
