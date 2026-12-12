@@ -13,7 +13,7 @@ reaches a third party unless you name a cloud provider yourself.
 **[Download 2.0.0](https://github.com/Developer1010x/audiobook-reader/releases/latest)** for
 Linux, macOS and Windows · [Get started](#get-started) · [Screenshots](#screenshots)
 
-![A tour of Audier: the library, a PDF, AI assist, a question answered with page numbers, the paused bar, pause options and AI settings](docs/screenshots/tour.gif)
+![Audier reading Frankenstein aloud, highlighting each sentence as it is spoken, then pausing](docs/screenshots/read-aloud.gif)
 
 ---
 
@@ -61,8 +61,10 @@ These use public-domain books from [Project Gutenberg](https://www.gutenberg.org
 | **Library:** your folder as shelves, with Continue reading, suggestions and a reading streak | **Reader:** PDFs rendered as pages; EPUB, Markdown and text as flowing text |
 | ![The AI assist panel beside the page, with suggested questions](docs/screenshots/ai-assist.png) | ![A question answered with a page citation](docs/screenshots/ask-the-book.png) |
 | **AI assist:** docked beside the page, with suggested questions | **Ask this book:** answers cite their pages and explain how they were found |
-| ![The paused bar over the page](docs/screenshots/paused.png) | ![Pause options](docs/screenshots/pause-options.png) |
-| **Paused:** how long, which page, and Resume | **Pause options:** pause for a while, later, or rewind after a break |
+| ![A sentence highlighted as it is read aloud](docs/screenshots/read-aloud.png) | ![The paused bar over the page](docs/screenshots/paused.png) |
+| **Read aloud:** the sentence being spoken is highlighted | **Paused:** how long, which page, and Resume |
+| ![Pause options](docs/screenshots/pause-options.png) | ![A tour of the main screens](docs/screenshots/tour.gif) |
+| **Pause options:** pause for a while, later, or rewind after a break | **A tour** of the main screens |
 | ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) | |
 | **AI settings:** Auto uses AI on your computer first | |
 
