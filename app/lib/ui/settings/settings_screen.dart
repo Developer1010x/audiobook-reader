@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audiobook_reader/core/system_info.dart';
 import 'package:audiobook_reader/services/document/ocr_service.dart';
 import 'package:audiobook_reader/services/library/cover_service.dart';
@@ -36,6 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _refreshKeys();
+    _findAuto();
   }
 
   Future<void> _refreshKeys() async {
@@ -149,7 +152,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (saved == true) await _refreshKeys();
+    if (saved == true) {
+      await _refreshKeys();
+      await _findAuto();
+    }
   }
 
   Future<void> _editServer() async {
@@ -319,7 +325,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => ModelManagerSheet(settings: widget.settings),
-    ).then((_) => mounted ? setState(() {}) : null);
+    ).then((_) {
+      if (mounted) unawaited(_findAuto());
+    });
   }
 
   @override
@@ -421,14 +429,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: _selectProvider,
             child: Column(
               children: [
-                const RadioListTile<String>(
+                RadioListTile<String>(
                   value: kAutoProvider,
-                  title: Text('Auto (recommended)'),
+                  title: const Text('Auto (recommended)'),
                   subtitle: Text(
-                      'Uses AI on this computer when there is any. Otherwise '
-                      'asks before using a cloud one you have a key for.'),
+                    _autoNow ??
+                        'Uses AI on this computer when there is any. Otherwise '
+                            'asks before using a cloud one you have a key for.',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
-                for (final p in kProviders) _providerTile(p),
+                _providerTile(providerById('ollama')),
+                _group(
+                  'Cloud AI',
+                  _keysSaved == 0
+                      ? 'Claude, OpenAI or Gemini, with your own key'
+                      : '$_keysSaved key${_keysSaved == 1 ? '' : 's'} saved',
+                  _mainCloud,
+                  selected,
+                  more: _group('More providers',
+                      'Groq, OpenRouter, Together, Hugging Face', _otherCloud,
+                      selected),
+                ),
+                _group(
+                    'Advanced',
+                    'Your own AI server: LM Studio, llama.cpp and others',
+                    const ['local'],
+                    selected),
               ],
             ),
           ),
@@ -492,6 +519,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (id == null) return;
     await widget.settings.setProviderId(id);
     if (mounted) setState(() {});
+    await _findAuto();
+  }
+
+  static const _mainCloud = ['anthropic', 'openai', 'gemini'];
+  static const _otherCloud = ['groq', 'openrouter', 'together', 'huggingface'];
+
+  /// A folded group of providers. Open from the start when it holds the one in
+  /// use, so the choice is never hidden.
+  Widget _group(String title, String subtitle, List<String> ids, String selected,
+      {Widget? more}) {
+    final holdsSelected = ids.contains(selected) ||
+        (more != null && _otherCloud.contains(selected));
+    return ExpansionTile(
+      // Rebuilt open or closed when the choice moves in or out of it.
+      key: PageStorageKey('ai-$title-$holdsSelected'),
+      initiallyExpanded: holdsSelected,
+      title: Text(title),
+      subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+      childrenPadding: const EdgeInsets.only(left: 8),
+      children: [
+        for (final id in ids) _providerTile(providerById(id)),
+        ?more,
+      ],
+    );
+  }
+
+  int get _keysSaved => [
+        for (final id in [..._mainCloud, ..._otherCloud])
+          if (_hasKey[id] ?? false) id,
+      ].length;
+
+  /// What Auto would use right now, or null until known.
+  String? _autoNow;
+
+  /// What Ollama would really run, or why it would not, once known.
+  String? _ollamaNow;
+
+  Future<void> _findAuto() async {
+    final setup = await AiSetup.find(widget.settings);
+    final c = setup.choice;
+    final installed = await OllamaProvider.installed();
+    final local = chooseAi(
+      'ollama',
+      AiOptions(
+        ollamaModels: {
+          for (final m in installed.entries)
+            if (!Embedder.isEmbeddingModel(m.key)) m.key: m.value,
+        },
+        serverModels: const [],
+        keyed: const {},
+        modelFor: widget.settings.modelFor,
+        ramMb: SystemInfo.totalRamMb,
+      ),
+    );
+    if (!mounted) return;
+    _ollamaNow = installed.isEmpty
+        ? 'Not running. Free and private once started.'
+        : 'No API key needed · ${local.model}';
+    setState(() => _autoNow = c.provider.isCloud
+        ? 'Right now: ${c.provider.name}, because no AI is running on this '
+            'computer.'
+        : c.provider.id == 'ollama' && !setup.ollamaRunning
+            ? 'Right now: nothing. Start Ollama for free, private answers, or '
+                'add a key below.'
+            : 'Right now: ${c.model}, on this computer.');
   }
 
   Widget _providerTile(LlmProvider p) {
@@ -504,16 +596,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       value: p.id,
       // Ollama on a phone has nothing to connect to, so it cannot be selected there.
       enabled: available,
-      title: Row(
-        children: [
-          Text(p.name),
-          const SizedBox(width: 8),
-          if (!p.isCloud)
-            _Tag(label: 'local', color: theme.colorScheme.secondaryContainer)
-          else
-            _Tag(label: 'cloud', color: theme.colorScheme.tertiaryContainer),
-        ],
-      ),
+      title: Text(p.id == 'ollama' ? 'On this computer (Ollama)' : p.name),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -522,6 +605,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? 'Not available on this platform — needs a local daemon'
                 : p is LocalServerProvider
                     ? LocalServerProvider.address
+                : p is OllamaProvider && _ollamaNow != null
+                    ? _ollamaNow!
                 : p.keyName == null
                     ? 'No API key needed · $model'
                     : hasKey
@@ -568,20 +653,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textStyle: const TextStyle(fontSize: 12),
   );
-}
-
-class _Tag extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _Tag({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(label, style: const TextStyle(fontSize: 11)),
-      );
 }
