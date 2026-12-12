@@ -5,8 +5,7 @@
 **A private, local-first reader and audiobook player for the books you already own.**
 
 Open any PDF, EPUB, Markdown or text file. Read it on screen, have it read aloud (in a
-neural voice when Piper is installed), OCR scanned PDF pages, and — for textbooks, when you
-ask — get study aids from a local or cloud model.
+natural voice), OCR scanned PDF pages, and — when you ask — get study aids from a local or cloud model.
 
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
 reaches a third party unless you name a cloud provider yourself.
@@ -37,17 +36,16 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 | **Follows along** | With Piper, sentence-level highlighting with auto-scroll. Tap a sentence to start reading from it |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
 | **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
-| **Studies with you** | Five AI modes — summary, learning, interview prep, flashcards, key terms — over four output lengths and six providers, with streamed and cached answers |
+| **Studies with you** | Five AI modes — summary, learning, interview prep, flashcards, key terms — over four output lengths and nine providers, with streamed and cached answers |
 | **Remembers** | Bookmarks and saved highlights with notes (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
 | **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
 | **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by Piper and encoded by ffmpeg |
 | **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to book read-aloud and export |
-| **Keyboard on desktop** | Space play/pause, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search (PDF), Esc back |
+| **Keyboard on desktop** | Space play/pause, Shift+Space pause after the sentence, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search (PDF), Esc back |
 | **Plays your own audio** | Background audio from a folder, or control of other media players (Linux) |
 
-A local text classifier guesses what each book is, and the **AI assist** button appears only
-for books typed as textbooks. You can change a book's type yourself; a novel left as a
-storybook has no path to a model.
+The **AI assist** button is on every book and does nothing until you use it. A local text
+classifier guesses what each book is, which only affects what is recommended.
 
 ---
 
@@ -63,6 +61,9 @@ selected to that provider. It is never implicit:
 - the AI panel names the destination before you send, and shows the character count once
   the request starts;
 - an unknown or corrupt provider setting falls back to Ollama, never to a cloud provider;
+- **Auto** uses AI on this computer when there is any; before using a cloud provider it
+  needs a saved key and asks the first time;
+- questions about a book are searched for locally, so only the matching passages are sent;
 - a failing local model raises an error instead of quietly rerouting your book.
 
 API keys are entered in Settings and kept in the platform's secure store (through
@@ -128,15 +129,16 @@ Each of these is optional. When a feature needs something that is missing, the a
 says what to install.
 
 The commands below are for Linux. On Windows, the Piper commands are in
-`app/lib/services/piper_tts.dart` and are shown if you try to export without Piper. On
-macOS read-aloud uses the system voice unless you already have a working Piper build; the
+`app/lib/services/speech/piper_tts.dart` and are shown if you try to export without Piper. On
+macOS read-aloud uses the system voice until you get the natural one in Settings; the
 source notes that the pip build could not run there when checked on 27 November 2026. For
 audiobook export install ffmpeg. For OCR use `brew install tesseract` (macOS) or
 `winget install UB-Mannheim.TesseractOCR` (Windows), and get Ollama from
 [ollama.com](https://ollama.com).
 
 ```bash
-# Neural voice — strongly recommended; the system voice is robotic
+# Best voice: Settings → Read-aloud → Get the natural voice (all platforms).
+# Piper, below, is an alternative.
 uv venv ~/.local/share/piper-venv
 VIRTUAL_ENV=~/.local/share/piper-venv uv pip install piper-tts
 mkdir -p ~/.local/share/piper-voices && cd ~/.local/share/piper-voices
@@ -214,12 +216,12 @@ into the answer. Chunks split on paragraph or sentence boundaries where it can, 
 cd app && flutter test --concurrency=1
 ```
 
-The Flutter suite has **248 tests in 25 files** (counted from the source). Three skip
+The Flutter suite has **332 tests in 36 files**. Three skip
 themselves where the host lacks what they need: two wakelock tests need macOS, and one
 export test needs ffmpeg and ffprobe. Use `--concurrency=1`; the CI configuration notes
 that the parallel runner deadlocks on this suite.
 
-The Python prototype has a further 19 tests in `tests/`; the reader tests need PyMuPDF.
+The Python prototype has a further 19 tests in `prototype/tests/`; the reader tests need PyMuPDF.
 
 ---
 
@@ -227,13 +229,13 @@ The Python prototype has a further 19 tests in `tests/`; the reader tests need P
 
 ```
 app/            The Flutter application — this is the product
-  lib/          main.dart · models/ · services/ · ui/
-  test/         25 test files
+  lib/          main.dart · core/ · models/ · services/ · ui/
+  test/         29 test files, laid out like lib/
   packaging/    Flatpak manifest, desktop entry, AppStream metainfo
   snap/         snapcraft.yaml
   README.md     Technical reference — data flows, provider matrix, toolchain notes
 docs/           Requirements, design and the icon
-src/, tests/    Superseded Python CLI prototype, kept for reference
+prototype/      Superseded Python CLI prototype, kept for reference
 ```
 
 ---
@@ -251,6 +253,9 @@ src/, tests/    Superseded Python CLI prototype, kept for reference
 | Provider | Local | Context (declared) | Key |
 |---|---|---|---|
 | Ollama | ✅ | 8,192 (`num_ctx` sent) | none |
+| My own AI server (LM Studio, llama.cpp…) | ✅ on this computer | 8,192 | none |
+| Anthropic Claude | ☁️ | 120,000 | `ANTHROPIC_API_KEY` |
+| OpenAI | ☁️ | 120,000 | `OPENAI_API_KEY` |
 | Google Gemini | ☁️ | 120,000 | `GEMINI_API_KEY` |
 | Groq | ☁️ | 32,000 | `GROQ_API_KEY` |
 | OpenRouter | ☁️ | 32,000 | `OPENROUTER_API_KEY` |
@@ -274,8 +279,6 @@ faithful, not creative.
 - **Saved highlights are listed, not painted** on the page.
 - **Continuous read-aloud stops at a scanned page** that has not been OCRed yet; press Play
   to OCR and read it.
-- **AI assist is offered only for textbooks**, although the type menu also describes
-  documentation, papers and letters as having it.
 - **Media keys work on Linux only** (MPRIS).
 - **Night mode inverts photographs** along with text (PDF).
 - **Duplicate titles look alike** in shelves.
@@ -284,7 +287,9 @@ faithful, not creative.
 
 ## Licence
 
-MIT licensed (see LICENSE). No book content is included in this repository.
+The source is MIT licensed (see LICENSE). Downloadable builds that include the natural
+voice also contain espeak-ng, so they are distributed under GPL-3: see
+[the notice](app/assets/licenses/NOTICE.md). No book content is included in this repository.
 
 ---
 

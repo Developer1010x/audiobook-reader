@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:audiobook_reader/services/llm/ai_mode.dart';
+import 'package:audiobook_reader/services/llm/summary_length.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-
-import 'ai_mode.dart';
-import 'summary_length.dart';
 
 /// Disk cache for completed summaries.
 ///
@@ -18,7 +17,7 @@ class SummaryCache {
   static Directory? _dir;
 
   /// Bound on stored entries; oldest are evicted first.
-  static const _maxEntries = 300;
+  static const _maxEntries = 1000;
 
   static Future<Directory> _directory() async {
     if (_dir != null) return _dir!;
@@ -68,7 +67,7 @@ class SummaryCache {
       await file.writeAsString(jsonEncode({
         'result': result,
         'createdAt': DateTime.now().millisecondsSinceEpoch,
-        if (meta != null) 'meta': meta,
+        'meta': ?meta,
       }));
       await _evict(dir);
     } catch (_) {

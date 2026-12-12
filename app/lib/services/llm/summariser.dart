@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math';
 
-import '../concurrency.dart';
-import 'ai_mode.dart';
-import 'llm_error.dart';
-import 'llm_provider.dart';
-import 'summary_cache.dart';
-import 'summary_length.dart';
-import 'usage_ledger.dart';
+import 'package:audiobook_reader/core/concurrency.dart';
+import 'package:audiobook_reader/services/llm/ai_mode.dart';
+import 'package:audiobook_reader/services/llm/llm_error.dart';
+import 'package:audiobook_reader/services/llm/llm_provider.dart';
+import 'package:audiobook_reader/services/llm/summary_cache.dart';
+import 'package:audiobook_reader/services/llm/summary_length.dart';
+import 'package:audiobook_reader/services/llm/usage_ledger.dart';
 
 /// Runs a summary over text of any length.
 ///
@@ -35,8 +35,37 @@ class Summariser {
 
   static int estimateTokens(String text) => (text.length / _charsPerToken).ceil();
 
+  /// The most text put in front of a model at once, however large its window.
+  ///
+  /// About 7,000 tokens. A window is what a model *accepts*, not what it reads
+  /// carefully: detail in the middle of a huge prompt is missed, and every
+  /// request of that size is slow and, in the cloud, charged for.
+  static const maxRequestChars = 24000;
+
+  /// Characters of [text] to send [provider] in one request.
+  static int requestBudget(String text, LlmProvider provider) {
+    final byTokens =
+        provider.inputCharBudget * charsPerToken(text) / _charsPerToken;
+    return min(byTokens.round(), maxRequestChars);
+  }
+
+  /// Chinese, Japanese and Korean run at about a token a character. Counted as
+  /// English they overflow the window, and its start is silently dropped.
+  static double charsPerToken(String text) {
+    if (text.isEmpty) return _charsPerToken;
+    // A sample is enough, and this is asked of whole books.
+    final step = max(1, text.length ~/ 2000);
+    var dense = 0, seen = 0;
+    for (var i = 0; i < text.length; i += step) {
+      seen++;
+      if (text.codeUnitAt(i) >= 0x2E80) dense++;
+    }
+    final f = dense / seen;
+    return 1 / (f + (1 - f) / _charsPerToken);
+  }
+
   static bool needsChunking(String text, LlmProvider provider) =>
-      text.length > provider.inputCharBudget;
+      text.length > requestBudget(text, provider);
 
   static Future<String> run({
     required LlmProvider provider,
@@ -76,7 +105,7 @@ class Summariser {
       }
     }
 
-    final budget = provider.inputCharBudget;
+    final budget = requestBudget(trimmed, provider);
     final result = trimmed.length <= budget
         ? await _singlePass(
             provider: provider,
@@ -100,6 +129,7 @@ class Summariser {
             onProgress: onProgress,
             onDelta: onDelta,
             cancel: cancel,
+            useCache: useCache,
           );
 
     await ledger?.record(
@@ -158,6 +188,7 @@ class Summariser {
     required SummaryLength length,
     required String model,
     required int budget,
+    required bool useCache,
     String? apiKey,
     void Function(String stage)? onProgress,
     TokenSink? onDelta,
@@ -176,6 +207,22 @@ class Summariser {
     final notes = await Concurrency.mapBounded<String, LlmResult>(
       chunks,
       (part, index) async {
+        // Kept part by part, so stopping half-way, or asking for flashcards
+        // after a summary, does not read the same pages again.
+        final partKey = SummaryCache.key(
+          text: 'notes\u0000$part',
+          mode: AiMode.summary,
+          length: SummaryLength.standard,
+          provider: provider.id,
+          model: model,
+        );
+        if (useCache) {
+          final known = await SummaryCache.get(partKey);
+          if (known != null) {
+            onProgress?.call('Read ${++done} of ${chunks.length} parts…');
+            return LlmResult(text: known);
+          }
+        }
         final result = await _withRetry(
           provider: provider,
           onProgress: onProgress,
@@ -192,10 +239,14 @@ class Summariser {
             cancel: cancel,
           ),
         );
+        if (useCache) await SummaryCache.put(partKey, result.text);
         done++;
         onProgress?.call('Read $done of ${chunks.length} parts…');
         return result;
       },
+      // One at a time on this computer: Ollama splits its memory between
+      // parallel requests, and each then sees less of its text.
+      concurrency: provider.maxConcurrency,
     );
 
     var totalIn = 0, totalOut = 0;
@@ -212,12 +263,25 @@ class Summariser {
     var reducible = combined.join('\n\n');
     // Pathological case: so many parts that the notes themselves overflow.
     // Condense once more rather than truncating them.
-    if (reducible.length > budget) {
+    // Again until it fits, while that is still making it shorter.
+    for (var round = 0; reducible.length > budget && round < 4; round++) {
+      final before = reducible.length;
       final condensed = await _condense(
           reducible, provider, budget, model, apiKey, onProgress, cancel);
       totalIn += condensed.inputTokens;
       totalOut += condensed.outputTokens;
-      reducible = condensed.text;
+      reducible = condensed.text.trim();
+      if (reducible.length >= before) break;
+    }
+    if (reducible.length > budget) {
+      // A model that will not be brief. Cut every part's notes alike: losing
+      // the tail of each is better than losing the last parts outright.
+      final notes = reducible.split('\n\n');
+      final each = max(1, budget ~/ notes.length - 2);
+      reducible = notes
+          .map((n) => n.length > each ? n.substring(0, each) : n)
+          .join('\n\n');
+      if (reducible.length > budget) reducible = reducible.substring(0, budget);
     }
 
     final finalResult = await _withRetry(
@@ -329,7 +393,10 @@ class Summariser {
       'These are pages $part of $total from a longer passage. Extract the key '
       'points as compact notes — facts, definitions, arguments and terminology. '
       'Do not write an introduction or conclusion; these notes will be combined '
-      'with notes from the other parts. Keep the author\'s own terms. Do not '
+      'with notes from the other parts. Passages marked [p. N] are separate '
+      'excerpts with text left out between them, and the speaker may change '
+      'from one to the next: do not join them up, and name who is speaking '
+      'only where the text says. Keep the author\'s own terms. Do not '
       'invent anything not present in this text.';
 
   static String _reducePrompt(AiMode mode, SummaryLength length, int parts) =>

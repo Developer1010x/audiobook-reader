@@ -1,5 +1,5 @@
 name: audiobook_reader
-description: "Audier — a Linux desktop reader and audiobook player with neural TTS, OCR and optional AI study aids."
+description: "Audier — a desktop reader and audiobook player with neural TTS, OCR and optional AI study aids."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.0+2
+version: 2.0.0+3
 
 environment:
   sdk: ^3.11.4
@@ -52,6 +52,10 @@ dependencies:
   tray_manager: ^0.5.3
   # Pure-Dart D-Bus, for exposing playback over MPRIS on Linux (media keys).
   dbus: ^0.8.1
+  # Not 2.x: it removed espeak-ng, and with it any way to say a word that is not
+  # in the model's dictionary. Character names are silently skipped, so "He met
+  # Hermione" is read as "He met". Held below 2.0 until it has a fallback again.
+  sherpa_onnx: '>=1.13.8 <2.0.0'
 
 dev_dependencies:
   flutter_test:
@@ -78,6 +82,7 @@ flutter:
   # Tray icon: .ico for Windows, PNG for macOS and Linux.
   assets:
     - assets/tray/
+    - assets/licenses/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

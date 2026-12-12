@@ -3,7 +3,7 @@
 The Flutter application behind Audier: a private, local-first reader over a
 personal book library. Open any PDF, EPUB, Markdown or text file; read it on
 screen, have it read aloud (in a neural voice with Piper), OCR scanned PDF pages,
-and — only for textbooks, only when you ask — get an AI summary from a local or
+and — only when you ask — get an AI summary from a local or
 cloud model.
 
 **Nothing about your library leaves the machine unless you explicitly choose a
@@ -46,7 +46,8 @@ Everything below is optional, and the commands are for Linux (see the
 export also needs ffmpeg.
 
 ```bash
-# Neural voice (strongly recommended — the system voice is robotic)
+# Best voice: Settings → Read-aloud → Get the natural voice (all platforms).
+# Piper, below, is an alternative.
 uv venv ~/.local/share/piper-venv
 VIRTUAL_ENV=~/.local/share/piper-venv uv pip install piper-tts
 mkdir -p ~/.local/share/piper-voices && cd ~/.local/share/piper-voices
@@ -113,14 +114,14 @@ A book to one `.m4b` with chapter markers (Piper and ffmpeg).
 ### AI assist
 
 Five modes — Summary, Learning, Interview, Flashcards, Key terms — across four
-output lengths, over six providers. See [The AI layer](#the-ai-layer).
+output lengths, over nine providers. See [The AI layer](#the-ai-layer).
 
 ---
 
 ## Architecture
 
-Four layers (UI, models, services, outside processes and APIs) with dependencies
-running downwards; a service never imports a screen. The diagram, the
+Four layers (`ui/`, `services/`, `models/`, `core/`) with dependencies running
+downwards, enforced by `test/architecture_test.dart`. The diagram, the
 responsibility of each module and the design decisions are in
 [`docs/DESIGN.md`](../docs/DESIGN.md).
 
@@ -140,6 +141,9 @@ page range to that provider. It is never implicit —
   once the request starts;
 - an unknown or corrupt provider setting falls back to **Ollama**, never a cloud
   provider;
+- **Auto** uses AI on this computer when there is any; before using a cloud provider it
+  needs a saved key and asks the first time;
+- questions about a book are searched for locally, so only the matching passages are sent;
 - a failing local model raises an error rather than rerouting.
 
 API keys live in the platform secure store (through `flutter_secure_storage`),
@@ -164,7 +168,7 @@ Extraction is always attempted first: it is instant and more accurate when real
 text exists.
 
 **AI assist**
-`textbook → page range → text → summary cache → summariser → provider`
+`page range → text → summary cache → summariser → provider`
 
 **EPUB**
 `.epub → unzip → container.xml → OPF spine → XHTML → pages`
@@ -227,6 +231,9 @@ request.
 | Provider | Local | Context (declared) | Key |
 |---|---|---|---|
 | Ollama | ✅ | 8,192 (`num_ctx` sent) | none |
+| My own AI server (LM Studio, llama.cpp…) | ✅ on this computer | 8,192 | none |
+| Anthropic Claude | ☁️ | 120,000 | `ANTHROPIC_API_KEY` |
+| OpenAI | ☁️ | 120,000 | `OPENAI_API_KEY` |
 | Google Gemini | ☁️ | 120,000 | `GEMINI_API_KEY` |
 | Groq | ☁️ | 32,000 | `GROQ_API_KEY` |
 | OpenRouter | ☁️ | 32,000 | `OPENROUTER_API_KEY` |
@@ -310,12 +317,13 @@ PATH="$HOME/.local/llvm-shim/bin:$PATH" flutter build linux --release
 flutter test --concurrency=1
 ```
 
-**248 tests in 25 files** (counted from the source; two wakelock tests run only on
+**332 tests in 36 files** (two wakelock tests run only on
 macOS and one export test needs ffmpeg and ffprobe). Use `--concurrency=1`: the CI
 configuration notes that the parallel runner deadlocks on this suite.
 
 | Suites (`_test.dart`) | Covers |
 |---|---|
+| `architecture` | The layering rules in `docs/DESIGN.md` |
 | `classifier` | Type detection **and its bias** towards storybook |
 | `provider`, `summariser` | Registry, keys required before a request, context budgets, chunking, map-reduce, retry, cancellation, streaming |
 | `text_document`, `markdown` | EPUB spine order, text decoding, Markdown-to-speech conversion |
@@ -323,6 +331,7 @@ configuration notes that the parallel runner deadlocks on this suite.
 | `bookmark`, `settings_bookmark`, `settings_voice`, `annotation` | Persistence, corrupt storage, Markdown export |
 | `tts`, `ocr`, `platform_hints`, `runtime_env`, `pronunciations` | Engine and tool discovery, install hints, pronunciation rules |
 | `audiobook_exporter` | Chapter planning, WAV durations, the ffmpeg arguments |
+| `reader_chrome`, `reading_anchor`, `relative_folder` | Night mode and Car Mode overlays, sleep positions, folder labels |
 | `playback_remote`, `reader_shortcuts`, `wakeful` | Tray and MPRIS controls, keyboard, keep-awake |
 | `recommender`, `stats`, `concurrency`, `dictionary` | Suggestions, streaks, bounded concurrency, word normalisation |
 

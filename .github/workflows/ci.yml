@@ -40,7 +40,7 @@ jobs:
 
       - name: Analyze
         working-directory: app
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
   # Tests run on every OS, not just Linux. The suite touches paths, file IO and
   # binary discovery, which are exactly the things that differ per platform — a
@@ -96,9 +96,27 @@ jobs:
 
       - name: Build
         working-directory: app
+        shell: bash
         run: |
           flutter config --enable-${{ matrix.name }}-desktop
-          ${{ matrix.build }}
+          # CocoaPods' spec CDN fails on GitHub's macOS runners now and then, and
+          # a failed download is not a failed build. Three tries.
+          for attempt in 1 2 3; do
+            ${{ matrix.build }} && exit 0
+            echo "Build failed (attempt $attempt), retrying in 30s"
+            sleep 30
+          done
+          exit 1
+
+      # Kept so a release can be signed and packaged from the tested build.
+      - name: Keep the Windows build
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: app/build/windows/x64/runner/Release
+          if-no-files-found: error
+          retention-days: 14
 
       # Packaging metadata is easy to break silently and only fails at store
       # submission, which is far too late to find out.

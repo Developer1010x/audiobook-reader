@@ -1,6 +1,5 @@
+import 'package:audiobook_reader/models/book.dart';
 import 'package:path/path.dart' as p;
-
-import 'book.dart';
 
 /// A folder in the library tree, holding its own books and subfolders.
 ///
@@ -67,8 +66,4 @@ class LibraryFolder {
       _sort(child);
     }
   }
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }

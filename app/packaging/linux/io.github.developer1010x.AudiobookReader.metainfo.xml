@@ -104,6 +104,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.0" date="2026-12-13">
+      <description>
+        <p>A natural voice, real pause, and AI help for every book.</p>
+        <ul>
+          <li>Kokoro natural voice on Linux, macOS and Windows, downloaded once from Settings</li>
+          <li>Pause resumes where it stopped, with timed pauses and pausing after a sentence or page</li>
+          <li>AI assist on every book: local or Claude, OpenAI and Gemini, with answers that cite pages</li>
+          <li>Questions about a whole book, using local search and reranking</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-11-20">
       <description>
         <p>Audier now also runs on macOS and Windows.</p>

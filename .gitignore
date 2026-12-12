@@ -22,6 +22,11 @@
 /books/
 /cache/
 /audio_cache/
+/prototype/data/
+/prototype/library/
+/prototype/books/
+/prototype/cache/
+/prototype/audio_cache/
 *.wav
 *.mp3
 *.ogg
