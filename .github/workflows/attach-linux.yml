@@ -1,0 +1,44 @@
+# Attaches the Linux packages from a CI run to a release, without passing
+# them through anyone's own connection. Run it from the Actions tab.
+name: Attach Linux packages to a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'CI run whose "linux-packages" artifact to attach'
+        required: true
+      tag:
+        description: 'Release tag, e.g. 2.0.0'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: dist
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Check and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          ls -la dist
+          dpkg-deb -I dist/*.deb
+          file dist/*.AppImage
+          tar tzf dist/*.tar.gz | grep -q audiobook-reader/audiobook_reader
+          gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir sums --repo "$GITHUB_REPOSITORY"
+          (cd dist && sha256sum *) >> sums/SHA256SUMS.txt
+          sort -u -k2 sums/SHA256SUMS.txt -o sums/SHA256SUMS.txt
+          gh release upload "$TAG" sums/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
