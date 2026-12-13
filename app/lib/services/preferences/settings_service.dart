@@ -354,6 +354,17 @@ class SettingsService {
   bool get nightMode => _prefs.getBool('night_mode') ?? false;
   Future<void> setNightMode(bool value) => _prefs.setBool('night_mode', value);
 
+  /// The text reader's widest line, in logical pixels. A measure people choose
+  /// for themselves: some read best in a narrow column, others want the whole
+  /// width of a large monitor.
+  double get readerWidth => _prefs.getDouble('reader_width') ?? 720;
+  Future<void> setReaderWidth(double value) => _prefs.setDouble('reader_width', value);
+
+  /// Line height as a multiple of the font size.
+  double get readerLineHeight => _prefs.getDouble('reader_line_height') ?? 1.7;
+  Future<void> setReaderLineHeight(double value) =>
+      _prefs.setDouble('reader_line_height', value);
+
   // ── book type ──
   /// A user override wins permanently over auto-detection.
   BookType? typeOverride(String bookId) {
