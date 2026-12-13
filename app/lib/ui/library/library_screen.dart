@@ -9,15 +9,18 @@ import 'package:audiobook_reader/services/library/recommender.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
+import 'package:audiobook_reader/services/study/deck_store.dart';
 import 'package:audiobook_reader/services/updates/updater.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/library/book_tile.dart';
+import 'package:audiobook_reader/ui/library/continue_listening.dart';
 import 'package:audiobook_reader/ui/library/library_tiles.dart';
 import 'package:audiobook_reader/ui/library/reading_stats.dart';
 import 'package:audiobook_reader/ui/reader/pdf_reader_screen.dart';
 import 'package:audiobook_reader/ui/reader/text_reader_screen.dart';
 import 'package:audiobook_reader/ui/settings/settings_screen.dart';
 import 'package:audiobook_reader/ui/settings/update_dialog.dart';
+import 'package:audiobook_reader/ui/study/study_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -79,13 +82,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   LibraryWatcher? _watcher;
 
+  /// Study cards: whether there are any, and how many are due today. Counted
+  /// on load and on coming back to the library, not on every build, since it
+  /// means reading the whole deck.
+  bool _hasCards = false;
+  int _cardsDue = 0;
+
   @override
   void initState() {
     super.initState();
     final path = widget.settings.libraryPath;
     if (path != null) _scan(path);
     unawaited(_lookForUpdate());
+    unawaited(_countCards());
   }
+
+  Future<void> _countCards() async {
+    final deck = await DeckStore.load();
+    if (!mounted) return;
+    setState(() {
+      _hasCards = deck.cards.isNotEmpty;
+      _cardsDue = deck.dueCount();
+    });
+  }
+
+  void _openStudy() => unawaited(Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const StudyScreen()),
+      ).then((_) => _countCards()));
 
   /// At most once a day, and quietly: an update is offered, never forced.
   Future<void> _lookForUpdate() async {
@@ -196,7 +220,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await _scan(path);
   }
 
-  void _open(Book book) {
+  void _open(Book book, {bool listen = false}) {
     widget.settings.markOpened(book.id);
     Navigator.push(
       context,
@@ -206,15 +230,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 book: book,
                 settings: widget.settings,
                 stats: widget.stats,
-                readNext: _readNext(book))
+                readNext: _readNext(book),
+                autoPlay: listen)
             : PdfReaderScreen(
                 book: book,
                 settings: widget.settings,
                 stats: widget.stats,
-                readNext: _readNext(book)),
+                readNext: _readNext(book),
+                autoPlay: listen),
       ),
-      // Progress and bookmarks may have changed while reading.
-    ).then((_) => mounted ? setState(() {}) : null);
+      // Progress, bookmarks and study cards may have changed while reading.
+    ).then((_) {
+      if (!mounted) return;
+      setState(() {});
+      unawaited(_countCards());
+    });
   }
 
   ReadNext _readNext(Book book) => ReadNext(
@@ -333,10 +363,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ? null
           : IconButton(
               icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back',
               onPressed: () => setState(() => _stack.removeLast()),
             ),
       title: Text(_atRoot ? 'Library' : _stack.last.name),
       actions: [
+        if (_hasCards)
+          IconButton(
+            icon: Badge(
+              isLabelVisible: _cardsDue > 0,
+              label: Text('$_cardsDue'),
+              backgroundColor: theme.colorScheme.primary,
+              textColor: theme.colorScheme.onPrimary,
+              child: const Icon(Icons.style_outlined),
+            ),
+            tooltip: _cardsDue > 0
+                ? 'Study: $_cardsDue card${_cardsDue == 1 ? '' : 's'} due'
+                : 'Study: nothing due',
+            onPressed: _openStudy,
+          ),
         if (_all.isNotEmpty) ...[
           IconButton(
             icon: Icon(_favouritesOnly ? Icons.star : Icons.star_border),
@@ -362,6 +407,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert),
+          tooltip: 'More options',
           onSelected: (value) {
             switch (value) {
               case 'rescan':
@@ -412,6 +458,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         if (_searching)
                           IconButton(
                             icon: const Icon(Icons.close),
+                            tooltip: 'Clear search',
                             // The field keeps its own text, so clearing only
                             // the query left the old words in the box.
                             onPressed: () {
@@ -534,11 +581,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final shelf = _atRoot && !_favouritesOnly ? _continueReading : const <Book>[];
 
     return [
+      if (shelf.isNotEmpty)
+        SliverToBoxAdapter(
+          child: ContinueListening(
+            book: shelf.first,
+            settings: widget.settings,
+            progress: _progressOf(shelf.first),
+            where: _whereIn(shelf.first),
+            onListen: () => _open(shelf.first, listen: true),
+            onOpen: () => _open(shelf.first),
+          ),
+        ),
       if (_atRoot && !_favouritesOnly)
         SliverToBoxAdapter(child: ReadingStats(stats: widget.stats)),
-      if (shelf.isNotEmpty) ...[
+      if (shelf.length > 1) ...[
         _sectionHeader('Continue reading'),
-        _shelfSliver(shelf),
+        _shelfSliver(shelf.skip(1).toList()),
       ],
       if (_atRoot && !_favouritesOnly && _suggestions.isNotEmpty) ...[
         _sectionHeader('Suggested for you'),
@@ -566,12 +624,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _sectionHeader(String title) => SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Text(
-            title,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(color: Theme.of(context).colorScheme.outline),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.outline),
+            ),
           ),
         ),
       );
@@ -631,6 +692,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       ),
     );
+  }
+
+  double _progressOf(Book book) {
+    final page = widget.settings.lastPage(book.id) ?? 0;
+    final total = widget.settings.pageCount(book.id) ?? 0;
+    return total <= 0 ? 0 : (page / total).clamp(0.0, 1.0);
+  }
+
+  String? _whereIn(Book book) {
+    final page = widget.settings.lastPage(book.id);
+    final total = widget.settings.pageCount(book.id);
+    if (page == null) return null;
+    return total == null || total == 0 ? 'Page $page' : 'Page $page of $total';
   }
 
   String? _progressLabel(Book book) {
@@ -707,36 +781,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _emptySliver(IconData icon, String title, String message,
           String? actionLabel, VoidCallback? onAction) =>
-      SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(
+      // Centred in the space left, and free to grow past it: under large text
+      // the message is taller than the window, and SliverFillRemaining measured
+      // it at full width and cut the button off.
+      SliverLayoutBuilder(
+        builder: (context, constraints) => SliverToBoxAdapter(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon,
-                      size: 44, color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 16),
-                  Text(title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: Theme.of(context).colorScheme.outline),
+            constraints:
+                BoxConstraints(minHeight: constraints.remainingPaintExtent),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon,
+                          size: 44, color: Theme.of(context).colorScheme.outline),
+                      const SizedBox(height: 16),
+                      Text(title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: Theme.of(context).colorScheme.outline),
+                      ),
+                      if (actionLabel != null) ...[
+                        const SizedBox(height: 20),
+                        FilledButton(onPressed: onAction, child: Text(actionLabel)),
+                      ],
+                    ],
                   ),
-                  if (actionLabel != null) ...[
-                    const SizedBox(height: 20),
-                    FilledButton(onPressed: onAction, child: Text(actionLabel)),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

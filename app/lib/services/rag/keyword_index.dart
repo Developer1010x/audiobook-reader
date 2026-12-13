@@ -39,14 +39,54 @@ class KeywordIndex {
   };
 
   /// Words worth matching, lightly stemmed so "networks" finds "network".
+  ///
+  /// A word is a run of letters and digits in any alphabet — what the regex
+  /// `[\p{L}\p{N}]+` matches — but scanned by hand. That regex was the whole
+  /// cost of preparing a book: 0.8 s for one pass over The Origin of Species,
+  /// on the UI thread, because every character was tested against the Unicode
+  /// property tables. Here ASCII, nearly all of any English book, is a range
+  /// check, and the rest asks the regex once per distinct character.
   static Iterable<String> words(String text) sync* {
-    for (final m
-        in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(text.toLowerCase())) {
-      final w = m[0]!;
-      if (w.length < 2 || _stop.contains(w)) continue;
-      yield _stem(w);
+    final lower = text.toLowerCase();
+    var start = -1;
+    for (var i = 0; i <= lower.length; i++) {
+      var inWord = false;
+      if (i < lower.length) {
+        final c = lower.codeUnitAt(i);
+        if (c < 0x80) {
+          inWord = (c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39);
+        } else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < lower.length) {
+          // A character outside the BMP: judge the pair as one, and keep the
+          // low half with it either way.
+          final pair = lower.substring(i, i + 2);
+          inWord = _isWordChar(pair);
+          if (inWord) {
+            if (start < 0) start = i;
+            i++;
+            continue;
+          }
+        } else {
+          inWord = _isWordChar(String.fromCharCode(c));
+        }
+      }
+      if (inWord) {
+        if (start < 0) start = i;
+        continue;
+      }
+      if (start >= 0) {
+        final w = lower.substring(start, i);
+        start = -1;
+        if (w.length < 2 || _stop.contains(w)) continue;
+        yield _stem(w);
+      }
     }
   }
+
+  static final _wordChar = RegExp(r'^[\p{L}\p{N}]$', unicode: true);
+  static final _wordCharCache = <String, bool>{};
+
+  static bool _isWordChar(String char) =>
+      _wordCharCache[char] ??= _wordChar.hasMatch(char);
 
   static String _stem(String w) {
     for (final end in const ['ing', 'ies', 'ed', 'es', 's']) {

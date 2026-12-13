@@ -9,7 +9,10 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
-/// A plain-text book — `.txt`, `.md` or `.epub` — loaded into synthetic pages.
+part 'office_document.dart';
+
+/// A flowed-text book — `.txt`, `.md`, `.epub`, or an office file (`.docx`,
+/// `.odt`, and slides from `.pptx`/`.odp`) — loaded into synthetic pages.
 ///
 /// These formats have no page concept of their own: a text file is one long
 /// stream, and an EPUB paginates differently on every screen size. So the app
@@ -25,10 +28,19 @@ import 'package:xml/xml.dart';
 class TextDocument {
   final List<TextPage> pages;
 
-  /// Chapter titles from the EPUB spine, empty for txt/md.
+  /// Chapter titles from the EPUB spine, document headings or slide titles;
+  /// empty for txt/md.
   final List<TextChapter> chapters;
 
-  const TextDocument({required this.pages, this.chapters = const []});
+  /// One page per slide, each with a [TextPage.title] and perhaps
+  /// [TextPage.notes]. The reader lays these out as slides, not as prose.
+  final bool isSlides;
+
+  const TextDocument({
+    required this.pages,
+    this.chapters = const [],
+    this.isSlides = false,
+  });
 
   int get pageCount => pages.length;
 
@@ -38,12 +50,19 @@ class TextDocument {
   /// the parse. Judge the off-thread decision on the decompressed estimate.
   static const _zipTextRatio = 3;
 
-  static bool handles(String ext) => const {'txt', 'md', 'epub'}.contains(ext);
+  static bool handles(String ext) => const {
+        'txt', 'md', 'epub', 'docx', 'odt', 'pptx', 'odp',
+      }.contains(ext);
 
   static Future<TextDocument> open(Book book) async {
     final bytes = await File(book.path).readAsBytes();
     return switch (book.ext) {
       'epub' => _parse(_parseEpub, bytes, bytes.length * _zipTextRatio, 'epub'),
+      'docx' => _parse(_parseDocx, bytes, bytes.length * _zipTextRatio, 'docx'),
+      'odt' => _parse(_parseOdt, bytes, bytes.length * _zipTextRatio, 'odt'),
+      'pptx' => _parse(_parsePptx, bytes, bytes.length * _zipTextRatio, 'pptx'),
+      'odp' => _parse(_parseOdp, bytes, bytes.length * _zipTextRatio, 'odp'),
+      'md' => _parse(_parseMarkdown, bytes, bytes.length, 'markdown'),
       _ => _parse(_parsePlain, bytes, bytes.length, 'text'),
     };
   }
@@ -79,9 +98,58 @@ class TextDocument {
   static TextDocument _parsePlain(Uint8List bytes) =>
       TextDocument(pages: _paginate(_decode(bytes)));
 
+  /// Markdown pages break between blocks too, but never inside a fenced code
+  /// block: a fence cut in half renders the rest of the page, and the start of
+  /// the next, as code.
+  static TextDocument _parseMarkdown(Uint8List bytes) =>
+      TextDocument(pages: _paginate(_decode(bytes), paragraphs: markdownParagraphs));
+
+  /// Blank-line-separated stretches of [text], with each fenced block (blank
+  /// lines and all) kept whole inside one stretch.
+  static List<String> markdownParagraphs(String text) {
+    final out = <String>[];
+    final current = <String>[];
+    String? fence;
+    void flush() {
+      if (current.isNotEmpty) out.add(current.join('\n'));
+      current.clear();
+    }
+
+    for (final line in text.split('\n')) {
+      final marker = RegExp(r'^ {0,3}(`{3,}|~{3,})').firstMatch(line)?.group(1);
+      if (fence == null) {
+        if (marker != null) {
+          fence = marker;
+        } else if (line.trim().isEmpty) {
+          flush();
+          continue;
+        }
+      } else if (marker != null &&
+          marker[0] == fence[0] &&
+          marker.length >= fence.length &&
+          line.trim() == marker) {
+        fence = null;
+      }
+      current.add(line);
+    }
+    flush();
+    return out;
+  }
+
   /// Decode as UTF-8, falling back to Latin-1 rather than throwing — older text
   /// files in a personal library are frequently not UTF-8.
   static String _decode(Uint8List bytes) {
+    // UTF-16, which Windows Notepad saves as "Unicode", announces itself with
+    // a byte-order mark. Read as Latin-1 it is every other letter a NUL.
+    if (bytes.length >= 2 &&
+        ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+            (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+      final little = bytes[0] == 0xFF;
+      return String.fromCharCodes([
+        for (var i = 2; i + 1 < bytes.length; i += 2)
+          little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+      ]);
+    }
     try {
       return utf8.decode(bytes);
     } on FormatException {
@@ -97,12 +165,23 @@ class TextDocument {
   static TextDocument _parseEpub(Uint8List bytes) {
     final archive = ZipDecoder().decodeBytes(bytes);
 
+    // An href is a URL, so `Chapter%201.xhtml` names `Chapter 1.xhtml`. A bare
+    // `%` in a file name is not an encoding and must not stop the book opening.
+    String decoded(String name) {
+      try {
+        return Uri.decodeFull(name);
+      } on ArgumentError {
+        return name;
+      }
+    }
+
     String? readFile(String path) {
       final normalised = path.replaceAll('\\', '/');
+      final wanted = {normalised, decoded(normalised)};
       for (final entry in archive.files) {
         if (!entry.isFile) continue;
-        if (entry.name == normalised ||
-            Uri.decodeFull(entry.name) == normalised) {
+        if (wanted.contains(entry.name) ||
+            wanted.contains(decoded(entry.name))) {
           return utf8.decode(entry.readBytes() ?? [], allowMalformed: true);
         }
       }
@@ -113,7 +192,7 @@ class TextDocument {
     if (container == null) throw const FormatException('Not a valid EPUB.');
 
     final opfPath = XmlDocument.parse(container)
-        .findAllElements('rootfile')
+        .findAllElements('rootfile', namespaceUri: '*')
         .first
         .getAttribute('full-path');
     if (opfPath == null) throw const FormatException('EPUB has no OPF.');
@@ -125,7 +204,7 @@ class TextDocument {
 
     // manifest id -> href
     final manifest = <String, String>{};
-    for (final item in opf.findAllElements('item')) {
+    for (final item in opf.findAllElements('item', namespaceUri: '*')) {
       final id = item.getAttribute('id');
       final href = item.getAttribute('href');
       if (id != null && href != null) manifest[id] = href;
@@ -136,7 +215,7 @@ class TextDocument {
 
     // Sequential by necessity: each section's first page number depends on how
     // many pages every earlier section produced.
-    for (final ref in opf.findAllElements('itemref')) {
+    for (final ref in opf.findAllElements('itemref', namespaceUri: '*')) {
       final href = manifest[ref.getAttribute('idref')];
       if (href == null) continue;
 
@@ -175,8 +254,12 @@ class TextDocument {
 
   /// Split text into pages on paragraph boundaries, so a page never starts
   /// mid-sentence.
-  static List<TextPage> _paginate(String text, {int startNumber = 1}) {
-    final paragraphs = text.split(RegExp(r'\n\s*\n'));
+  static List<TextPage> _paginate(
+    String text, {
+    int startNumber = 1,
+    List<String> Function(String text)? paragraphs,
+  }) {
+    final blocks = paragraphs?.call(text) ?? text.split(RegExp(r'\n\s*\n'));
     final pages = <TextPage>[];
     final buffer = StringBuffer();
 
@@ -187,7 +270,7 @@ class TextDocument {
       buffer.clear();
     }
 
-    for (final paragraph in paragraphs) {
+    for (final paragraph in blocks) {
       final trimmed = paragraph.trim();
       if (trimmed.isEmpty) continue;
       if (buffer.isNotEmpty && buffer.length + trimmed.length > _targetPageChars) {
@@ -208,8 +291,28 @@ class TextDocument {
 
 class TextPage {
   final int number;
+
+  /// What is shown and read aloud. For a slide this starts with [title].
   final String text;
-  const TextPage({required this.number, required this.text});
+
+  /// A slide's title, which [text] begins with. Null for prose pages.
+  final String? title;
+
+  /// A slide's speaker notes. Kept out of [text] because they are the
+  /// presenter's script, not what the audience sees or hears read out.
+  final String? notes;
+
+  const TextPage({
+    required this.number,
+    required this.text,
+    this.title,
+    this.notes,
+  });
+
+  /// What an AI is given: the slide plus its notes, which often hold the
+  /// explanation the slide itself only hints at.
+  String get textWithNotes =>
+      notes == null ? text : '$text\n\nSpeaker notes:\n$notes';
 }
 
 class TextChapter {

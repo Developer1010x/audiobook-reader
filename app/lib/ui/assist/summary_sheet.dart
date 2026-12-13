@@ -15,6 +15,9 @@ import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/rag/passages.dart';
 import 'package:audiobook_reader/services/rag/reading_plan.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/study/deck_store.dart';
+import 'package:audiobook_reader/services/study/flashcard_parser.dart';
+import 'package:audiobook_reader/services/study/study_card.dart';
 import 'package:audiobook_reader/ui/assist/ai_setup.dart';
 import 'package:audiobook_reader/ui/assist/ai_tips.dart';
 import 'package:audiobook_reader/ui/assist/ask_panel.dart';
@@ -33,6 +36,8 @@ const _modeIcons = <AiMode, IconData>{
   AiMode.interview: Icons.person,
   AiMode.flashcards: Icons.style,
   AiMode.keyTerms: Icons.list_alt,
+  AiMode.explain: Icons.lightbulb_outline,
+  AiMode.teach: Icons.co_present,
 };
 
 /// The only place in the app that contacts an LLM, and only when the user asks
@@ -77,8 +82,14 @@ class SummarySheet extends StatefulWidget {
 class _SummarySheetState extends State<SummarySheet> {
   late int _start = widget.initialPage;
   late int _end = widget.initialPage;
-  late AiMode _mode = widget.settings.aiMode;
+  late AiMode _mode = widget.book.isPresentation
+      ? widget.settings.slidesAiMode
+      : widget.settings.aiMode;
   late SummaryLength _length = widget.settings.summaryLength;
+
+  /// Bumped when the page range is set from code, so the From/To fields —
+  /// which only read their value when built — show it.
+  int _rangeEpoch = 0;
 
   bool _running = false;
   String? _result;
@@ -115,6 +126,11 @@ class _SummarySheetState extends State<SummarySheet> {
   /// What was sent for the answer on screen.
   ReadingPlan? _plan;
 
+  /// The mode and first page of the answer on screen: the chips can change
+  /// after it arrives, and the answer must still be read as what it is.
+  AiMode? _resultMode;
+  int _resultPage = 1;
+
   /// The chosen pages' text. Stops between pages when cancelled.
   Future<List<PageText>> _readPages(CancellationToken token) async {
     final first = min(_start, _end), last = max(_start, _end);
@@ -134,6 +150,7 @@ class _SummarySheetState extends State<SummarySheet> {
               n,
               n,
               ocrFallback: ocr,
+              language: widget.settings.bookLanguage(widget.book.id),
               onProgress: (stage) {
                 if (mounted) setState(() => _stage = stage);
               },
@@ -148,6 +165,8 @@ class _SummarySheetState extends State<SummarySheet> {
     _cancel = token;
     setState(() {
       _plan = null;
+      _resultMode = _mode;
+      _resultPage = min(_start, _end);
       _running = true;
       _error = null;
       _result = null;
@@ -227,6 +246,50 @@ class _SummarySheetState extends State<SummarySheet> {
     }
   }
 
+  /// Turns a flashcards answer into study cards, kept on this machine.
+  Future<void> _saveCards() async {
+    final pairs = FlashcardParser.parse(_result ?? '');
+    final messenger = ScaffoldMessenger.of(context);
+    if (pairs.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('No question and answer pairs found in this answer.')));
+      return;
+    }
+    final now = DateTime.now();
+    final deck = await DeckStore.load();
+    final added = await deck.addAll([
+      for (final (i, p) in pairs.indexed)
+        StudyCard.create(
+          front: p.front,
+          back: p.back,
+          bookId: widget.book.id,
+          bookTitle: widget.book.title,
+          page: _resultPage,
+          source: CardSource.flashcard,
+          now: now,
+          seq: i,
+        ),
+    ]);
+    final skipped = pairs.length - added;
+    messenger.showSnackBar(SnackBar(
+      content: Text(added == 0
+          ? 'These cards are already in your study cards.'
+          : 'Saved $added study card${added == 1 ? '' : 's'}'
+              '${skipped > 0 ? ', $skipped already saved' : ''}. '
+              'Study them from the library or the book menu.'),
+    ));
+  }
+
+  /// Explain mode, on just the slide the panel was opened from.
+  Future<void> _explainThisSlide() {
+    setState(() {
+      _mode = AiMode.explain;
+      _start = _end = widget.initialPage;
+      _rangeEpoch++;
+    });
+    return _run();
+  }
+
   @override
   void dispose() {
     // Closing the sheet must stop work nobody will see — on a cloud provider
@@ -287,14 +350,27 @@ class _SummarySheetState extends State<SummarySheet> {
             pageCount: widget.pageCount,
             textOfPage: (n) => widget.textProvider != null
                 ? widget.textProvider!(n, n)
-                : ReaderService.pageText(widget.book, n),
+                : ReaderService.pageText(widget.book, n,
+                    language: widget.settings.bookLanguage(widget.book.id)),
             onGoToPage: widget.onGoToPage,
           ),
           const Divider(height: 36),
 
+          // The one-press path for a deck: the slide on screen, explained.
+          if (widget.book.isPresentation) ...[
+            FilledButton.tonalIcon(
+              onPressed: _running ? null : _explainThisSlide,
+              icon: const Icon(Icons.lightbulb_outline, size: 18),
+              label: const Text('Explain this slide'),
+            ),
+            const SizedBox(height: 18),
+          ],
+
           // What to do with the passage — the same pages serve very different
           // purposes, so this is the first choice, not a buried setting.
-          Text('What do you need?', style: theme.textTheme.labelLarge),
+          Semantics(
+              header: true,
+              child: Text('What do you need?', style: theme.textTheme.labelLarge)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -307,7 +383,11 @@ class _SummarySheetState extends State<SummarySheet> {
                   selected: _mode == mode,
                   onSelected: (_) {
                     setState(() => _mode = mode);
-                    widget.settings.setAiMode(mode);
+                    if (widget.book.isPresentation) {
+                      widget.settings.setSlidesAiMode(mode);
+                    } else {
+                      widget.settings.setAiMode(mode);
+                    }
                   },
                 ),
             ],
@@ -320,7 +400,9 @@ class _SummarySheetState extends State<SummarySheet> {
           ),
           const SizedBox(height: 18),
 
-          Text('How long?', style: theme.textTheme.labelLarge),
+          Semantics(
+              header: true,
+              child: Text('How long?', style: theme.textTheme.labelLarge)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -355,6 +437,7 @@ class _SummarySheetState extends State<SummarySheet> {
           const SizedBox(height: 16),
 
           Row(
+            key: ValueKey(_rangeEpoch),
             children: [
               Expanded(child: _pageField('From', _start, (v) => setState(() => _start = v))),
               const SizedBox(width: 12),
@@ -395,8 +478,11 @@ class _SummarySheetState extends State<SummarySheet> {
               color: theme.colorScheme.errorContainer,
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Text(_error!,
-                    style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_error!,
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                ),
               ),
             ),
           ],
@@ -421,6 +507,17 @@ class _SummarySheetState extends State<SummarySheet> {
             // because it is what makes a summary scannable. Showing the raw
             // asterisks threw that away.
             MarkdownText(_result!),
+            if (_resultMode == AiMode.flashcards && !_running) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _saveCards,
+                  icon: const Icon(Icons.style_outlined, size: 18),
+                  label: const Text('Save as study cards'),
+                ),
+              ),
+            ],
             if (_plan case final plan?) ...[
               const SizedBox(height: 12),
               ExpansionTile(

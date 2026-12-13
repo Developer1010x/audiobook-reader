@@ -31,11 +31,16 @@ void main() {
       touch('b.epub');
       touch('c.txt');
       touch('d.md');
-      touch('notes.docx');
+      touch('e.docx');
+      touch('f.pptx');
+      touch('g.odt');
+      touch('h.odp');
+      touch('sheet.xlsx');
       touch('cover.png');
 
       final books = await LibraryService.scan(root.path);
-      expect(books.map((b) => b.title).toList()..sort(), ['a', 'b', 'c', 'd']);
+      expect(books.map((b) => b.title).toList()..sort(),
+          ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     });
 
     test('skips macOS AppleDouble stubs', () async {
@@ -127,6 +132,21 @@ void main() {
     test('an empty tree yields an empty list', () async {
       expect(await LibraryService.scan(root.path), isEmpty);
     });
+
+    test('one folder it may not open does not hide the whole library',
+        () async {
+      // Books on both sides of it, so the walk must carry on past the error.
+      touch('a.pdf');
+      touch('b_locked/b.pdf');
+      touch('c/c.pdf');
+      touch('d.pdf');
+      final locked = Directory('${root.path}/b_locked');
+      await Process.run('chmod', ['000', locked.path]);
+      addTearDown(() => Process.run('chmod', ['755', locked.path]));
+
+      final books = await LibraryService.scan(root.path);
+      expect(books.map((b) => b.title), ['a', 'c', 'd']);
+    }, skip: Platform.isWindows ? 'needs chmod' : false);
 
     test('a missing root fails clearly rather than returning empty', () async {
       await expectLater(

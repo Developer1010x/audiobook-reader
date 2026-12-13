@@ -4,7 +4,7 @@
 
 **A private, local-first reader and audiobook player for the books you already own.**
 
-Open any PDF, EPUB, Markdown or text file. Read it on screen, have it read aloud (in a
+Open any PDF, EPUB, Word or OpenDocument file, PowerPoint deck, Markdown or text file. Read it on screen, have it read aloud (in a
 natural voice), OCR scanned PDF pages, and — when you ask — get study aids from a local or cloud model.
 
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
@@ -32,14 +32,15 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 
 | | |
 |---|---|
-| **Reads four formats** | PDF with real page rendering, EPUB parsed from the OPF spine, and Markdown and plain text shown as written (Markdown notation is not rendered). The last three get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
-| **Reads aloud** | A natural voice (Kokoro, ten narrators) that runs on your computer, downloaded once from Settings. Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
-| **Follows along** | Highlights the sentence being read and scrolls with it. Tap a sentence to start reading from it |
+| **Reads books, documents and slides** | PDF with real page rendering; EPUB parsed from the OPF spine; Word (`.docx`) and OpenDocument text (`.odt`) with headings, lists and tables; PowerPoint (`.pptx`) and OpenDocument (`.odp`) decks shown a slide at a time, title first, with the speaker notes a click away; Markdown rendered (headings, lists, code, tables and Mermaid flowcharts); and plain text. All but PDF get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
+| **Reads aloud** | A natural voice (Kokoro) that runs on your computer, downloaded once from Settings, with narrators for English, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese. Each book's language is detected on the device and given a narrator who speaks it (change either from the Voice menu). Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
+| **Follows along** | Highlights the sentence being read, and the word being spoken inside it (in books, documents, slides and PDFs; can be turned off in Settings), and scrolls with it. Tap a sentence to start reading from it |
 | **Pauses properly** | Resumes from the same word. Pause for a set time, after this sentence or at the end of the page, and rewind a little after a long break |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
 | **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
-| **Studies with you** | Summaries, flashcards, key terms and more, and questions about the whole book answered with page numbers. Runs on your computer with Ollama, or with your own Claude, OpenAI or Gemini key |
-| **Remembers** | Bookmarks and saved highlights with notes (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
+| **Studies with you** | Summaries, flashcards, key terms and more, and questions about the whole book answered with page numbers. **Explain** takes a slide or page apart for a learner, with an example and a diagram; **Teach** turns it into a lesson outline, a question for the class and the misconceptions to expect. Decks open on Explain, with an "Explain this slide" button. Runs on your computer with Ollama, or with your own Claude, OpenAI or Gemini key |
+| **Draws diagrams** | Mermaid flowcharts in Markdown books and AI answers are drawn by the app itself, offline, in light and dark; anything it cannot draw is shown as source |
+| **Remembers** | Bookmarks and saved highlights with notes, painted on the page in EPUB, Word, OpenDocument, slide, Markdown and text books (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
 | **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
 | **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by the natural voice and encoded by ffmpeg |
 | **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to book read-aloud and export |
@@ -56,6 +57,16 @@ classifier guesses what each book is, which only affects what is recommended.
 
 These use public-domain books from [Project Gutenberg](https://www.gutenberg.org).
 
+### A tour of every feature
+
+![A tour of Audier: the launch, the library, asking a PDF a question, a novel read aloud word by word, pause options, reading-view settings, voices by language, Car Mode, a slide deck read aloud, notes with a diagram, study cards and settings](docs/screenshots/tour.gif)
+
+In order: the launch and library · a PDF with **AI assist**, a question answered with its page
+and how it was found · **read aloud** with the sentence and the spoken word lit · **pause
+options** · text size, width and line spacing · **voices** grouped by language · **Car Mode** ·
+a **slide deck** read word by word · **notes with a diagram** · **study** cards · **settings**.
+The wait while the local model answered is cut out. [Watch it as a video (MP4)](docs/screenshots/tour.mp4).
+
 | | |
 |---|---|
 | ![The library, with Continue reading, suggestions and folders](docs/screenshots/library.png) | ![A PDF page in the reader](docs/screenshots/reader.png) |
@@ -64,16 +75,18 @@ These use public-domain books from [Project Gutenberg](https://www.gutenberg.org
 | **AI assist:** docked beside the page, with suggested questions | **Ask this book:** answers cite their pages and explain how they were found |
 | ![A sentence highlighted as it is read aloud](docs/screenshots/read-aloud.png) | ![The paused bar over the page](docs/screenshots/paused.png) |
 | **Read aloud:** the sentence being spoken is highlighted | **Paused:** how long, which page, and Resume |
-| ![Pause options](docs/screenshots/pause-options.png) | ![A tour of the main screens](docs/screenshots/tour.gif) |
-| **Pause options:** pause for a while, later, or rewind after a break | **A tour** of the main screens |
-| ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) | |
-| **AI settings:** Auto uses AI on your computer first | |
+| ![Pause options](docs/screenshots/pause-options.png) | ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) |
+| **Pause options:** pause for a while, later, or rewind after a break | **AI settings:** Auto uses AI on your computer first |
+| ![Lesson notes with a diagram drawn in the app](docs/screenshots/notes-diagram.png) | ![A slide being read aloud, word by word, with speaker notes](docs/screenshots/slides.png) |
+| **Notes with diagrams:** Markdown is rendered, and Mermaid diagrams are drawn in the app, offline | **Slides:** PowerPoint decks shown a slide at a time with speaker notes; each word lights up as it is spoken |
+| ![A study card with its answer and four grades](docs/screenshots/study.png) | |
+| **Study:** flashcards and highlights come back just before you would forget them | |
 
 ---
 
 ## The privacy boundary
 
-**Always local** — library scanning, PDF rendering, EPUB parsing, text extraction, OCR,
+**Always local** — library scanning, PDF rendering, EPUB, Word, PowerPoint and OpenDocument parsing, text extraction, OCR,
 speech synthesis, covers, bookmarks, reading stats, and the Ollama model.
 
 **The one crossing for book text** — choosing a cloud provider sends the page range you
@@ -95,7 +108,7 @@ release.
 
 API keys are entered in Settings and kept in the platform's secure store (through
 `flutter_secure_storage`), never in preferences and never in a file in this repository.
-`.gitignore` blocks the common book formats and WAV, MP3 and OGG audio, so an accidental
+`.gitignore` blocks the common book, document and slide formats and WAV, MP3 and OGG audio, so an accidental
 `git add .` is unlikely to leak a library. It does not block `.md` books or `.m4b` exports.
 
 ---
@@ -118,8 +131,8 @@ new versions itself.
 
 ### 2. Choose your books
 
-On first launch, pick the folder where your books are. Audier reads `.pdf`, `.epub`, `.md`
-and `.txt` files in it and all its subfolders, and never changes, moves or uploads them.
+On first launch, pick the folder where your books are. Audier reads `.pdf`, `.epub`, `.docx`, `.odt`,
+`.pptx`, `.odp`, `.md` and `.txt` files in it and all its subfolders, and never changes, moves or uploads them.
 
 No books to hand? This downloads four public-domain ones into a sample folder:
 
@@ -317,10 +330,13 @@ faithful, not creative.
 
 - **No mobile app.** The repository has no Android or iOS target. Piper, Tesseract and
   Ollama are run as local programs, so a phone port would need other solutions for them.
-- **Markdown books are shown as raw text** (`## Heading` appears literally). Only AI answers
-  are rendered.
-- **Follow-along highlighting** is sentence-level, not word-level. With the Windows or Linux system voice there is none.
-- **Saved highlights are listed, not painted** on the page.
+- **Mermaid: flowcharts only.** Sequence, class, Gantt and other diagram types are shown as
+  source. Images in Markdown are never loaded; their alt text is shown instead.
+- **Word highlighting is estimated** for the natural voices, from how far into the sentence's audio
+  playback has got: right to within a word most of the time. The macOS voice reports its words
+  exactly. With the Windows or Linux system voice there is no follow-along highlighting at all.
+- **Saved highlights are not painted on PDF pages**; they are painted in EPUB, Word,
+  OpenDocument, slide, Markdown and text books, and listed for all.
 - **Continuous read-aloud stops at a scanned page** that has not been OCRed yet; press Play
   to OCR and read it.
 - **Media keys work on Linux only** (MPRIS).

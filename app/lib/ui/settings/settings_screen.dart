@@ -380,24 +380,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 for (final accent in AccentColour.values)
                   Tooltip(
                     message: accent.label,
-                    child: InkWell(
-                      onTap: () => widget.theme.setAccent(accent),
-                      borderRadius: BorderRadius.circular(22),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: accent.seed,
-                          shape: BoxShape.circle,
-                          border: widget.theme.accent == accent
-                              ? Border.all(
-                                  color: theme.colorScheme.onSurface, width: 2.5)
+                    child: Semantics(
+                      button: true,
+                      inMutuallyExclusiveGroup: true,
+                      selected: widget.theme.accent == accent,
+                      child: InkWell(
+                        onTap: () => widget.theme.setAccent(accent),
+                        borderRadius: BorderRadius.circular(22),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: accent.seed,
+                            shape: BoxShape.circle,
+                            border: widget.theme.accent == accent
+                                ? Border.all(
+                                    color: theme.colorScheme.onSurface, width: 2.5)
+                                : null,
+                          ),
+                          child: widget.theme.accent == accent
+                              ? const Icon(Icons.check,
+                                  size: 16, color: Colors.white)
                               : null,
                         ),
-                        child: widget.theme.accent == accent
-                            ? const Icon(Icons.check,
-                                size: 16, color: Colors.white)
-                            : null,
                       ),
                     ),
                   ),
@@ -481,6 +486,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: _editPronunciations,
+          ),
+          SwitchListTile(
+            title: const Text('Highlight each word as it is spoken'),
+            subtitle: const Text(
+              'A stronger mark on the word inside the sentence. Turn off if '
+              'it distracts you; the sentence is still highlighted.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: widget.settings.wordHighlight,
+            onChanged: (v) async {
+              await widget.settings.setWordHighlight(v);
+              if (mounted) setState(() {});
+            },
           ),
           const Divider(height: 32),
           Padding(

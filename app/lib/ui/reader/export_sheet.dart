@@ -92,7 +92,8 @@ Future<void> exportAudiobook(
       bookTitle: title,
       chapters: chapters,
       textOf: textOf,
-      voice: NeuralSpeech.resolve(settings.voiceFor(bookId)),
+      voice: NeuralSpeech.resolve(
+          settings.narratorFor(bookId, NeuralSpeech.voices)),
       rate: rate,
       outPath: out,
       pronunciations: settings.pronunciations,

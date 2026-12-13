@@ -1,10 +1,12 @@
 import 'package:audiobook_reader/models/annotation.dart';
 import 'package:audiobook_reader/models/book.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/models/bookmark.dart';
 import 'package:audiobook_reader/services/llm/ai_mode.dart';
 import 'package:audiobook_reader/services/llm/summary_length.dart';
 import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/playback/sleep_timer.dart';
+import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/pronunciations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +95,18 @@ class SettingsService {
   }
 
   Future<void> setAiMode(AiMode mode) => _prefs.setString('ai_mode', mode.name);
+
+  /// Kept apart from [aiMode]: a deck wants explaining, and choosing Teach for
+  /// a lesson should not turn every novel into lesson plans, nor the other way
+  /// round.
+  AiMode get slidesAiMode {
+    final v = _prefs.getString('ai_mode_slides');
+    return AiMode.values.firstWhere((m) => m.name == v,
+        orElse: () => AiMode.explain);
+  }
+
+  Future<void> setSlidesAiMode(AiMode mode) =>
+      _prefs.setString('ai_mode_slides', mode.name);
 
   SummaryLength get summaryLength {
     final v = _prefs.getString('summary_length');
@@ -255,6 +269,12 @@ class SettingsService {
   Future<void> setPauseRewind(PauseRewind value) =>
       _prefs.setString('pause_rewind', value.name);
 
+  /// Light each word as it is spoken, inside the sentence's highlight. On by
+  /// default; some readers find a highlight that moves every word distracting.
+  bool get wordHighlight => _prefs.getBool('word_highlight') ?? true;
+  Future<void> setWordHighlight(bool value) =>
+      _prefs.setBool('word_highlight', value);
+
   /// Pause while a highlight or note is being written, then carry on.
   bool get pauseForNotes => _prefs.getBool('pause_for_notes') ?? true;
   Future<void> setPauseForNotes(bool value) =>
@@ -320,7 +340,14 @@ class SettingsService {
   // ── voice ──
   /// Chosen Piper voice, remembered across sessions.
   String? get voice => _prefs.getString('tts_voice');
-  Future<void> setVoice(String name) => _prefs.setString('tts_voice', name);
+  /// [language] is what the voice speaks, when known; the choice is then also
+  /// remembered as the narrator for that language.
+  Future<void> setVoice(String name, {BookLanguage? language}) async {
+    await _prefs.setString('tts_voice', name);
+    if (language != null) {
+      await _prefs.setString('tts_voice_lang:${language.code}', name);
+    }
+  }
 
   /// The voice for one book: its own choice, else the last voice picked
   /// anywhere. A narrator chosen for one novel should not follow the user into
@@ -328,10 +355,55 @@ class SettingsService {
   String? voiceFor(String bookId) =>
       _prefs.getString('tts_voice:$bookId') ?? voice;
 
-  Future<void> setVoiceFor(String bookId, String name) async {
+  Future<void> setVoiceFor(String bookId, String name,
+      {BookLanguage? language}) async {
     await _prefs.setString('tts_voice:$bookId', name);
-    await setVoice(name);
+    await setVoice(name, language: language);
   }
+
+  /// The narrator to read [bookId] with, out of [available]: the book's own
+  /// choice, else one that speaks the book's language (see
+  /// [NeuralSpeech.pick]). For a book whose language is unknown or matches the
+  /// usual voice this is [voiceFor], as it always was.
+  String? narratorFor(String bookId, List<String> available) {
+    final language = bookLanguage(bookId);
+    return NeuralSpeech.pick(
+      language: language,
+      available: available,
+      bookVoice: bookVoice(bookId),
+      lastVoice: voice,
+      languageVoice: language == null ? null : voiceForLanguage(language),
+    );
+  }
+
+  /// The voice chosen in this book itself, without the global fallback: an
+  /// explicit choice, which beats any guess from the book's language.
+  String? bookVoice(String bookId) => _prefs.getString('tts_voice:$bookId');
+
+  /// The narrator last chosen for [language], so a Spanish book after an
+  /// English one gets back the Spanish narrator the user liked.
+  String? voiceForLanguage(BookLanguage language) =>
+      _prefs.getString('tts_voice_lang:${language.code}');
+
+  /// The language a book is read in: the user's choice, else what was
+  /// detected, else null for "not known".
+  BookLanguage? bookLanguage(String bookId) =>
+      languageOverride(bookId) ??
+      BookLanguage.fromCode(_prefs.getString('lang_detected:$bookId'));
+
+  BookLanguage? languageOverride(String bookId) =>
+      BookLanguage.fromCode(_prefs.getString('lang_override:$bookId'));
+
+  Future<void> setLanguageOverride(String bookId, BookLanguage language) =>
+      _prefs.setString('lang_override:$bookId', language.code);
+
+  /// Whether detection already ran for this book. Detection reads several
+  /// pages, so it runs once; "unknown" is remembered too (as an empty code).
+  bool languageDetected(String bookId) =>
+      _prefs.containsKey('lang_detected:$bookId');
+
+  Future<void> cacheDetectedLanguage(String bookId, BookLanguage? language) =>
+      _prefs.setString('lang_detected:$bookId', language?.code ?? '');
 
   /// Speech rate for one book (TtsService's 0.1–1.0 scale), or null before it
   /// was ever changed there. Kept per book only: a textbook read slowly and a
@@ -353,6 +425,17 @@ class SettingsService {
   // ── appearance ──
   bool get nightMode => _prefs.getBool('night_mode') ?? false;
   Future<void> setNightMode(bool value) => _prefs.setBool('night_mode', value);
+
+  /// The text reader's widest line, in logical pixels. A measure people choose
+  /// for themselves: some read best in a narrow column, others want the whole
+  /// width of a large monitor.
+  double get readerWidth => _prefs.getDouble('reader_width') ?? 720;
+  Future<void> setReaderWidth(double value) => _prefs.setDouble('reader_width', value);
+
+  /// Line height as a multiple of the font size.
+  double get readerLineHeight => _prefs.getDouble('reader_line_height') ?? 1.7;
+  Future<void> setReaderLineHeight(double value) =>
+      _prefs.setDouble('reader_line_height', value);
 
   // ── book type ──
   /// A user override wins permanently over auto-detection.

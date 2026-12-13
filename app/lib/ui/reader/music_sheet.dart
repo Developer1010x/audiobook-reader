@@ -153,12 +153,14 @@ class _MusicSheetState extends State<MusicSheet> {
                         children: [
                           IconButton(
                             icon: const Icon(Icons.skip_previous),
+                            tooltip: 'Previous track',
                             onPressed: player.previous,
                           ),
                           IconButton.filledTonal(
                             icon: Icon(player.isPlaying
                                 ? Icons.stop
                                 : Icons.play_arrow),
+                            tooltip: player.isPlaying ? 'Stop music' : 'Play music',
                             onPressed: () async {
                               try {
                                 player.isPlaying
@@ -175,6 +177,7 @@ class _MusicSheetState extends State<MusicSheet> {
                           ),
                           IconButton(
                             icon: const Icon(Icons.skip_next),
+                            tooltip: 'Next track',
                             onPressed: player.next,
                           ),
                         ],
@@ -270,6 +273,7 @@ class _MusicSheetState extends State<MusicSheet> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.skip_previous),
+                          tooltip: 'Previous track',
                           onPressed: () =>
                               MprisControl.previous(_selectedPlayer),
                         ),
@@ -287,6 +291,7 @@ class _MusicSheetState extends State<MusicSheet> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.skip_next),
+                          tooltip: 'Next track',
                           onPressed: () => MprisControl.next(_selectedPlayer),
                         ),
                       ],

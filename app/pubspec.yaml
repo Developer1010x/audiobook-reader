@@ -47,6 +47,10 @@ dependencies:
   html: ^0.15.6
   xml: ^7.0.1
   flutter_markdown_plus: ^1.0.12
+  # The parser flutter_markdown_plus is built on, already in the lockfile. Used
+  # directly so the text reader can turn a Markdown book into its own blocks
+  # and keep sentence highlighting and tap-to-read.
+  markdown: ^7.3.1
   # Desktop tray icon. Held below 0.6, which rewrote the plugin on a new
   # native layer and from 0.7 needs a newer Flutter than the CI pin.
   tray_manager: ^0.5.3
@@ -83,6 +87,13 @@ flutter:
   assets:
     - assets/tray/
     - assets/licenses/
+
+  fonts:
+    # Literata (SIL Open Font Licence, assets/fonts/Literata-OFL.txt): book
+    # titles, headings and the text of EPUB and text books.
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

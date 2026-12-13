@@ -1,3 +1,4 @@
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +26,47 @@ void main() {
     expect(settings.voiceFor('textbook'), 'en_GB-alba-medium');
     // ...and becomes the default for a book never set up.
     expect(settings.voiceFor('new'), 'en_GB-alba-medium');
+  });
+
+  group('book language', () {
+    const voices = [
+      'kokoro:af_heart',
+      'kokoro:bm_fable',
+      'kokoro:ef_dora',
+      'kokoro:em_alex',
+    ];
+
+    test('detected once, "unknown" included; a user choice wins', () async {
+      expect(settings.languageDetected('a'), isFalse);
+      await settings.cacheDetectedLanguage('a', null);
+      expect(settings.languageDetected('a'), isTrue);
+      expect(settings.bookLanguage('a'), isNull);
+      await settings.cacheDetectedLanguage('b', BookLanguage.spanish);
+      expect(settings.bookLanguage('b'), BookLanguage.spanish);
+      await settings.setLanguageOverride('b', BookLanguage.french);
+      expect(settings.bookLanguage('b'), BookLanguage.french);
+    });
+
+    test('an English book reads exactly as before', () async {
+      await settings.setVoice('kokoro:bm_fable');
+      await settings.cacheDetectedLanguage('a', BookLanguage.english);
+      expect(settings.narratorFor('a', voices), settings.voiceFor('a'));
+      expect(settings.narratorFor('unknown', voices), 'kokoro:bm_fable');
+    });
+
+    test('a Spanish book gets a Spanish narrator, the one last liked',
+        () async {
+      await settings.setVoice('kokoro:bm_fable');
+      await settings.cacheDetectedLanguage('quijote', BookLanguage.spanish);
+      expect(settings.narratorFor('quijote', voices), 'kokoro:ef_dora');
+      await settings.setVoiceFor('other', 'kokoro:em_alex',
+          language: BookLanguage.spanish);
+      expect(settings.voiceForLanguage(BookLanguage.spanish), 'kokoro:em_alex');
+      expect(settings.narratorFor('quijote', voices), 'kokoro:em_alex');
+      // The book's own choice beats the language.
+      await settings.setVoiceFor('quijote', 'kokoro:af_heart');
+      expect(settings.narratorFor('quijote', voices), 'kokoro:af_heart');
+    });
   });
 
   test('rate is per book, null until changed, and clamped', () async {

@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:audiobook_reader/core/concurrency.dart';
+
 import 'package:audiobook_reader/services/llm/llm_error.dart';
 import 'package:audiobook_reader/services/llm/llm_prompt.dart';
 import 'package:audiobook_reader/services/llm/llm_provider.dart';
@@ -41,6 +43,16 @@ class AskBook {
         passages = splitPassages(pages) {
     _keywords = KeywordIndex([for (final p in passages) p.text]);
     _chars = passages.fold(0, (sum, p) => sum + p.text.length);
+  }
+
+  /// [AskBook.new] off the UI thread when the book is big enough to matter:
+  /// splitting and indexing a whole book is tens of milliseconds, several
+  /// dropped frames while the "Reading the book…" line should be moving.
+  static Future<AskBook> prepare(List<PageText> pages) {
+    final chars = pages.fold(0, (sum, p) => sum + p.text.length);
+    if (!Concurrency.worthOffloading(chars)) return Future.value(AskBook(pages));
+    return Concurrency.runOffThread(AskBook.new, pages,
+        debugLabel: 'prepare book');
   }
 
   final int pageCount;

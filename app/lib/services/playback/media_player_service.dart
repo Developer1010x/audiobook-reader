@@ -69,7 +69,10 @@ class MediaPlayerService extends ChangeNotifier {
     if (!await dir.exists()) return 0;
 
     final found = <File>[];
-    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+    // An unreadable subfolder is skipped rather than ending the walk.
+    await for (final entity in dir
+        .list(recursive: true, followLinks: false)
+        .handleError((_) {}, test: (e) => e is FileSystemException)) {
       if (entity is! File) continue;
       final ext = p.extension(entity.path).replaceFirst('.', '').toLowerCase();
       if (_audioExtensions.contains(ext)) found.add(entity);

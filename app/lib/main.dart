@@ -4,6 +4,7 @@ import 'package:audiobook_reader/services/playback/mpris_server.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
+import 'package:audiobook_reader/ui/launch_screen.dart';
 import 'package:audiobook_reader/ui/library/library_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -64,10 +65,12 @@ class AudiobookReaderApp extends StatelessWidget {
         theme: theme.light,
         darkTheme: theme.dark,
         themeMode: theme.mode,
-        home: LibraryScreen(
-          settings: settings,
-          stats: stats,
-          theme: theme,
+        home: LaunchGate(
+          child: LibraryScreen(
+            settings: settings,
+            stats: stats,
+            theme: theme,
+          ),
         ),
       ),
     );

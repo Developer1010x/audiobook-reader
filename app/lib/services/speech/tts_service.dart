@@ -9,6 +9,7 @@ import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/piper_tts.dart';
 import 'package:audiobook_reader/services/speech/pronunciations.dart';
 import 'package:audiobook_reader/services/speech/wav.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path/path.dart' as p;
@@ -128,6 +129,47 @@ class TtsService extends ChangeNotifier {
   /// and the Windows voice report nothing until the page is done.
   bool get tracksSegments => usingNeural || Platform.isMacOS;
 
+  /// Whether to report each word as well as each sentence. Some readers find
+  /// a highlight hopping word to word distracting, so it can be turned off;
+  /// off, no word is worked out at all.
+  bool followWords = true;
+
+  /// Called with the word now being heard, for a stronger highlight inside
+  /// the sentence's. Only ever a word of the segment [onSegment] last named.
+  ///
+  /// The macOS voice says which word it is on. The neural voices say nothing
+  /// of the kind, so there the word is estimated from how far into the
+  /// sentence's audio playback has got ([WordTiming]): right to within a word
+  /// most of the time, and it keeps step across pause and resume because it
+  /// is driven by the same clock as the audio.
+  void Function(SpokenWord word)? onWord;
+
+  bool get _wantWords => followWords && onWord != null;
+
+  // The sentence whose words are being followed: what was said, and what the
+  // page shows.
+  int _wordSegment = 0;
+  String _wordSpoken = '';
+  String _wordShown = '';
+  SpokenWord? _lastWord;
+
+  late final _follower = WordFollower(
+      (i) => _emitWord(_wordSegment, _wordSpoken, _wordShown, i));
+
+  void _emitWord(int segment, String spoken, String shown, int index) {
+    final range = WordTiming.matchWord(spoken, shown, index);
+    if (range == null) return;
+    final word = SpokenWord(segment, range.$1, range.$2);
+    if (word == _lastWord) return;
+    _lastWord = word;
+    onWord?.call(word);
+  }
+
+  void _forgetWords() {
+    _follower.forget();
+    _lastWord = null;
+  }
+
   /// Finish the sentence being spoken, then stop.
   ///
   /// The gentle ending for a sleep timer: cutting off mid-clause is what makes
@@ -212,6 +254,10 @@ class TtsService extends ChangeNotifier {
   List<int> _segmentStarts = const [];
   int _segmentAt = 0;
 
+  /// Each segment as spoken, and as the page shows it, for finding the word.
+  List<String> _systemSpoken = const [];
+  List<String> _systemShown = const [];
+
   /// Pick the best system voice once. The default is the smallest one the OS
   /// ships, which is why it sounds it.
   static Future<void>? _bestSystemVoice;
@@ -255,13 +301,20 @@ class TtsService extends ChangeNotifier {
     while (i + 1 < _segmentStarts.length && offset >= _segmentStarts[i + 1]) {
       i++;
     }
-    if (i == _segmentAt) return;
-    _segmentAt = i;
-    onSegment?.call(i);
+    if (i != _segmentAt) {
+      _segmentAt = i;
+      onSegment?.call(i);
+    }
+    // The voice reports each word as it starts it: no estimate needed.
+    if (!_wantWords || i >= _systemSpoken.length) return;
+    final spoken = _systemSpoken[i];
+    _emitWord(i, spoken, _systemShown[i],
+        WordTiming.indexOfOffset(spoken, offset - _segmentStarts[i]));
   }
 
-  /// Speak already-prepared [segments] with the system voice.
-  Future<void> _speakSystem(List<String> segments) async {
+  /// Speak already-prepared [segments] with the system voice. [shown] is each
+  /// one as the page has it, when that differs.
+  Future<void> _speakSystem(List<String> segments, {List<String>? shown}) async {
     final previous = _owner;
     if (previous != null && previous != this) await previous.stop();
     await stop();
@@ -276,10 +329,14 @@ class TtsService extends ChangeNotifier {
     }
     await (_bestSystemVoice ??= _chooseSystemVoice());
     await _tts.setSpeechRate(_rate);
-    if (session != _session) return; // stopped while we were getting ready
+    // Stopped, or closed, while we were getting ready.
+    if (session != _session || _disposed) return;
     _systemText = '$text';
     _segmentStarts = starts;
     _segmentAt = 0;
+    _systemSpoken = segments;
+    _systemShown = shown ?? segments;
+    _lastWord = null;
     _speaking = true;
     _paused = false;
     notifyListeners();
@@ -303,12 +360,18 @@ class TtsService extends ChangeNotifier {
   String _prepare(String text) =>
       Pronunciations.apply(_clean(text), pronunciations);
 
+  /// Set by [dispose]. A reader closed while it awaited stop() would otherwise
+  /// go on to start a voice that nothing is left to stop.
+  bool _disposed = false;
+
   Future<void> speak(String text) async {
+    if (_disposed) return;
     final clean = _prepare(text);
     if (clean.isEmpty) return;
 
     if (usingNeural) {
       await stop();
+      if (_disposed) return;
       await _speakNeural(_chunk(clean));
       return;
     }
@@ -325,12 +388,13 @@ class TtsService extends ChangeNotifier {
   /// split (so it knows each segment's position), and gets told when each one
   /// starts.
   Future<void> speakSegments(List<String> segments) async {
-    if (segments.isEmpty) return;
+    if (segments.isEmpty || _disposed) return;
     if (usingNeural) {
       await stop();
+      if (_disposed) return;
       // Kept in step with the caller's list even where one is empty (a stray
       // page number), or every highlight after it would be a sentence out.
-      await _speakNeural(segments.map(_prepare).toList());
+      await _speakNeural(segments.map(_prepare).toList(), shown: segments);
       return;
     }
     if (_usesLinuxBackend) {
@@ -339,11 +403,12 @@ class TtsService extends ChangeNotifier {
       await speak(segments.join(' '));
       return;
     }
-    await _speakSystem(segments.map(_prepare).toList());
+    await _speakSystem(segments.map(_prepare).toList(), shown: segments);
   }
 
   Future<void> _speakLinux(String text) async {
     await stop();
+    if (_disposed) return;
     // spd-say rate is -100..100; the app's 0.1..1.0 maps onto it with 0.5 as normal.
     final rate = ((_rate - 0.5) * 200).round().clamp(-100, 100);
     try {
@@ -383,7 +448,7 @@ class TtsService extends ChangeNotifier {
   ///
   /// Playback itself stays strictly sequential: the window only decides *when*
   /// a chunk is rendered, never the order it is heard in.
-  Future<void> _speakNeural(List<String> chunks) async {
+  Future<void> _speakNeural(List<String> chunks, {List<String>? shown}) async {
     final session = ++_session;
     _preparing = true;
     _speaking = true;
@@ -460,6 +525,21 @@ class TtsService extends ChangeNotifier {
           _cleanup(audio);
           return;
         }
+        _forgetWords();
+        if (_wantWords) {
+          // The clip's length is all there is to time the words by.
+          final length = wavDuration(await audio.readAsBytes());
+          if (session != _session) {
+            _cleanup(audio);
+            return;
+          }
+          if (length != null) {
+            _wordSegment = i;
+            _wordSpoken = chunks[i];
+            _wordShown = shown?[i] ?? chunks[i];
+            _follower.load(WordTiming.estimate(chunks[i], length));
+          }
+        }
         onSegment?.call(i); // drives the on-page highlight
         await _play(audio, session);
         if (session != _session) return;
@@ -480,6 +560,7 @@ class TtsService extends ChangeNotifier {
       // be chased down on every exit — stop, supersede or throw alike.
       _discardRendered(rendering.values.toList());
       if (session == _session) {
+        _forgetWords();
         _linuxProcess = null;
         _speaking = false;
         _paused = false;
@@ -518,6 +599,9 @@ class TtsService extends ChangeNotifier {
   Future<void> _play(File audio, int session) async {
     final player = PiperTts.player!;
     var clip = audio;
+    // Where in the sentence this player starts: zero, or wherever a resume
+    // picked up from.
+    var base = Duration.zero;
     try {
       while (true) {
         final process = await Process.start(
@@ -532,9 +616,11 @@ class TtsService extends ChangeNotifier {
         }
         _linuxProcess = process;
         final heard = Stopwatch()..start();
+        _follower.start(base);
         if (_paused) _end(process); // paused while it was starting
         await process.exitCode;
         heard.stop();
+        _follower.hold();
 
         final paused = _resumed;
         if (paused == null || session != _session) return;
@@ -543,13 +629,17 @@ class TtsService extends ChangeNotifier {
         if (session != _session) return;
         // A shade early: the clock starts before the first sample is heard,
         // and repeating a syllable beats losing one.
-        final rest = wavAfter(await clip.readAsBytes(),
-            heard.elapsed - const Duration(milliseconds: 250));
+        final from = heard.elapsed - const Duration(milliseconds: 250);
+        final rest = wavAfter(await clip.readAsBytes(), from);
         if (rest == null) return; // it had in fact finished
+        // The rest of the clip starts this far into the sentence, which is
+        // what keeps the word highlight in step after a resume.
+        if (from > Duration.zero) base += from;
         if (identical(clip, audio)) clip = File('${audio.path}.rest.wav');
         await clip.writeAsBytes(rest, flush: true);
       }
     } finally {
+      _follower.hold();
       // The file goes whether or not the player ever started. This chunk is the
       // one path _discardRendered cannot cover — it was claimed out of the
       // window before playing — so a missing or broken audio tool would
@@ -606,6 +696,7 @@ class TtsService extends ChangeNotifier {
     if (_systemText == null && usingNeural) {
       _paused = true;
       _resumed = Completer<void>();
+      _follower.hold();
       final process = _linuxProcess;
       if (process != null) _end(process);
       notifyListeners();
@@ -653,6 +744,7 @@ class TtsService extends ChangeNotifier {
     // with the session bump, so a speak() racing this stop cannot have its
     // own spinner cleared by us afterwards.
     _preparing = false;
+    _forgetWords();
     onSegment?.call(null);
     final wasFrozen = isPaused;
     _resumed?.complete();
@@ -707,8 +799,10 @@ class TtsService extends ChangeNotifier {
     // notifyListeners() on a disposed notifier. Bumping the session is the same
     // signal stop() uses, so the pipeline exits through its own cleanup and its
     // unplayed renders are discarded.
+    _disposed = true;
     _session++;
     _preparing = false;
+    _forgetWords();
     _resumed?.complete();
     _resumed = null;
     final process = _linuxProcess;

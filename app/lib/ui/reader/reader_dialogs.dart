@@ -1,5 +1,7 @@
 import 'package:audiobook_reader/models/book.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/speech/kokoro_tts.dart';
+import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/piper_tts.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:flutter/material.dart';
@@ -39,31 +41,104 @@ Future<int?> showGoToPageDialog(BuildContext context,
   return target != null && target >= 1 && target <= pageCount ? target : null;
 }
 
-Future<String?> showVoiceDialog(BuildContext context,
-        {required List<String> voices, required String current}) =>
-    showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
+/// What the voice dialog was closed with.
+sealed class VoiceChoice {
+  const VoiceChoice();
+}
+
+/// A narrator was chosen.
+class VoicePicked extends VoiceChoice {
+  const VoicePicked(this.voice);
+  final String voice;
+}
+
+/// The book's language was corrected; choosing its narrator is the caller's.
+class LanguagePicked extends VoiceChoice {
+  const LanguagePicked(this.language);
+  final BookLanguage language;
+}
+
+/// [voices] under a heading per language, languages in the order their first
+/// voice appears — so the default narrator's language leads. A voice whose
+/// language is unknown goes under "Other voices", last.
+List<(String, List<String>)> groupVoices(List<String> voices) {
+  final groups = <BookLanguage?, List<String>>{};
+  for (final v in voices) {
+    (groups[NeuralSpeech.languageOf(v)] ??= []).add(v);
+  }
+  final other = groups.remove(null);
+  return [
+    for (final MapEntry(:key, :value) in groups.entries) (key!.label, value),
+    if (other != null) ('Other voices', other),
+  ];
+}
+
+/// Choose a narrator. With [askLanguage], the book's language can be
+/// corrected too: [bookLanguage] is what it was detected as, if anything.
+Future<VoiceChoice?> showVoiceDialog(
+  BuildContext context, {
+  required List<String> voices,
+  required String current,
+  BookLanguage? bookLanguage,
+  bool askLanguage = false,
+}) {
+  final groups = groupVoices(voices);
+  return showDialog<VoiceChoice>(
+    context: context,
+    builder: (context) {
+      final small = Theme.of(context).textTheme.bodySmall;
+      return SimpleDialog(
         title: const Text('Voice'),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
-            child: Text(
-              'Engine: ${TtsService.engineName}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            child: Text('Engine: ${TtsService.engineName}', style: small),
           ),
+          if (askLanguage)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('This book is in')),
+                  DropdownButton<BookLanguage>(
+                    value: bookLanguage,
+                    hint: const Text('Not detected'),
+                    items: [
+                      for (final l in BookLanguage.values)
+                        DropdownMenuItem(value: l, child: Text(l.label)),
+                    ],
+                    onChanged: (l) {
+                      if (l != null && l != bookLanguage) {
+                        Navigator.pop(context, LanguagePicked(l));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
           RadioGroup<String>(
             groupValue: current,
-            onChanged: (value) => Navigator.pop(context, value),
+            onChanged: (value) => Navigator.pop(
+                context, value == null ? null : VoicePicked(value)),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final v in voices)
-                  RadioListTile<String>(
-                    value: v,
-                    title: Text(describeVoice(v),
-                        style: const TextStyle(fontSize: 13)),
-                  ),
+                for (final (heading, members) in groups) ...[
+                  // One language needs no heading: an English-only list
+                  // looks as it always did.
+                  if (groups.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 2),
+                      child: Text(heading,
+                          style: Theme.of(context).textTheme.labelLarge),
+                    ),
+                  for (final v in members)
+                    RadioListTile<String>(
+                      value: v,
+                      title: Text(describeVoice(v),
+                          style: const TextStyle(fontSize: 13)),
+                    ),
+                ],
               ],
             ),
           ),
@@ -75,12 +150,14 @@ Future<String?> showVoiceDialog(BuildContext context,
               // .onnx.json pairs, so this holds on every platform.
               'More Piper voices: add .onnx voice files to\n'
               '${PiperTts.voiceDir ?? 'the piper-voices folder'}',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: small,
             ),
           ),
         ],
-      ),
-    );
+      );
+    },
+  );
+}
 
 /// Turn `en_GB-alba-medium` into something readable.
 String describeVoice(String name) {

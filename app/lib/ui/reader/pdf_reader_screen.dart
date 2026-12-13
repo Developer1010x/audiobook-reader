@@ -12,9 +12,10 @@ import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
-import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/reader/export_sheet.dart';
 import 'package:audiobook_reader/ui/reader/pdf_panels.dart';
 import 'package:audiobook_reader/ui/reader/reader_actions.dart';
@@ -30,12 +31,16 @@ class PdfReaderScreen extends StatefulWidget {
   final SettingsService settings;
   final StatsService stats;
   final ReadNext? readNext;
+
+  /// Start reading aloud as soon as the book is open.
+  final bool autoPlay;
   const PdfReaderScreen({
     super.key,
     required this.book,
     required this.settings,
     required this.stats,
     this.readNext,
+    this.autoPlay = false,
   });
 
   @override
@@ -82,6 +87,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
   int? _speechPage;
   int? _activeSegment;
 
+  /// The word being spoken, by page segment, with its range inside that
+  /// segment's text. Kept out of setState: it changes several times a second
+  /// and only the page painting needs it, so the viewer alone is invalidated.
+  SpokenWord? _word;
+
+  /// Whether the TTS run maps onto this page's sentences. The plain-text
+  /// fallbacks (OCR, pages with no sentence map) speak chunks that do not, and
+  /// a word painted from them would land on the wrong line.
+  bool _wordsMapped = false;
+
   /// The page whose sentences the reader currently wants. A load that finishes
   /// after this has moved on is dropped rather than installed.
   int? _speechWanted;
@@ -97,6 +112,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
   /// it as an initial value rather than a live one.
   late final int _resumePage = widget.settings.lastPage(widget.book.id) ?? 1;
 
+  bool _autoPlayed = false;
+
   @override
   void initState() {
     super.initState();
@@ -108,11 +125,19 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
       // Before the setState, and only when non-null: stop() clears the
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
+      _word = null;
       setState(() => _activeSegment = active);
       if (active != null && _autoScroll) _scrollToSegment(active);
     };
+    _tts.followWords = widget.settings.wordHighlight;
+    _tts.onWord = (word) {
+      if (!mounted || !_wordsMapped) return;
+      _word = SpokenWord(_segmentOffset + word.segment, word.start, word.end);
+      if (_controller.isReady) _controller.invalidate();
+    };
     initPlayback();
     _resolveType();
+    unawaited(resolveLanguage(() => ReaderService.detectLanguage(widget.book)));
     _checkTts();
   }
 
@@ -191,7 +216,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
 
   @override
   Future<String> textOfPage(int page) =>
-      ReaderService.pageText(widget.book, page);
+      ReaderService.pageText(widget.book, page,
+          language: widget.settings.bookLanguage(widget.book.id));
 
   @override
   Future<void> toggleBookmark() {
@@ -340,7 +366,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     // leave the next one added needing to remember.
     sleep.clearExpiry();
     await _tts.stop();
+    if (!mounted) return; // closed while the voice stopped
     _segmentOffset = from;
+    _wordsMapped = true;
     noteSpeechStart(page, from);
     setState(() => _activeSegment = from);
     final segments =
@@ -378,7 +406,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
 
       // A scanned page has no embedded text, so fall through to OCR rather than
       // refusing to read. It takes seconds, hence the progress banner.
-      var text = await ReaderService.pageText(widget.book, page);
+      final language = widget.settings.bookLanguage(widget.book.id);
+      var text =
+          await ReaderService.pageText(widget.book, page, language: language);
       if (text.trim().isEmpty) {
         if (!await OcrService.isAvailable()) {
           snack(OcrService.unavailableMessage);
@@ -390,6 +420,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
           widget.book,
           page,
           ocrFallback: true,
+          language: language,
           onProgress: (stage) {
             if (mounted) setState(() => _busy = stage);
           },
@@ -401,6 +432,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
         return;
       }
       _segmentOffset = 0;
+      _wordsMapped = false;
       noteSpeechStart(page, 0);
       await _tts.speak(text);
     } catch (e) {
@@ -424,6 +456,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
       final text = await OcrService.recognisePage(
         widget.book,
         page,
+        language: widget.settings.bookLanguage(widget.book.id),
         onProgress: (stage) {
           if (mounted) setState(() => _busy = stage);
         },
@@ -484,20 +517,42 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     if (active < 0 || active >= speech.segments.length) return;
 
     final paint = Paint()
-      ..color = Theme.of(context).colorScheme.primary.withValues(alpha: 0.28);
+      ..color = Brand.voice.withValues(alpha: 0.38);
 
-    for (final rect in speech.rectsFor(speech.segments[active])) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          rect
-              .toRect(page: page, scaledPageSize: pageRect.size)
-              .translate(pageRect.left, pageRect.top)
-              .inflate(1.5),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
+    void fill(Segment span, Paint paint) {
+      for (final rect in speech.rectsFor(span)) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            rect
+                .toRect(page: page, scaledPageSize: pageRect.size)
+                .translate(pageRect.left, pageRect.top)
+                .inflate(1.5),
+            const Radius.circular(2),
+          ),
+          paint,
+        );
+      }
     }
+
+    final segment = speech.segments[active];
+    fill(segment, paint);
+
+    // The word, from the same character boxes: the page's text layer places
+    // every glyph, so a word is just a shorter run of them.
+    final word = _word;
+    if (word == null || word.segment != active) return;
+    fill(
+      Segment(
+        start: segment.start + word.start,
+        end: segment.start + word.end,
+        text: '',
+      ),
+      // Multiplied rather than laid over: full amber paper, but the ink under
+      // it stays black and readable.
+      Paint()
+        ..color = Brand.voice
+        ..blendMode = BlendMode.multiply,
+    );
   }
 
   /// Highlight the sentence currently spoken (or the first on the page), since
@@ -526,24 +581,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
         // OCR included: a scanned book is exactly the kind someone wants to
         // listen to, and recognised pages are cached for the reader too.
         textOf: (start, end) =>
-            ReaderService.rangeText(widget.book, start, end, ocrFallback: true),
+            ReaderService.rangeText(widget.book, start, end,
+                ocrFallback: true,
+                language: widget.settings.bookLanguage(widget.book.id)),
         settings: widget.settings,
         rate: _tts.rate,
       );
-
-  Future<void> _pickVoice() async {
-    final voices = _tts.availableVoices;
-    if (voices.isEmpty) {
-      snack('Get the natural voice in Settings → Read-aloud.');
-      return;
-    }
-    final current = NeuralSpeech.resolve(_tts.voice);
-    final chosen =
-        await showVoiceDialog(context, voices: voices, current: current);
-    if (chosen == null || !mounted) return;
-    setState(() => _tts.voice = chosen);
-    await widget.settings.setVoiceFor(widget.book.id, chosen);
-  }
 
   Future<void> _continueToNextPage() async {
     if (!mayAdvance()) return;
@@ -560,12 +603,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     if (!mounted || sleep.hasExpired) return;
     if (speech != null && !speech.isEmpty) return _speakFrom(speech, 0, next);
 
-    final text = await ReaderService.pageText(widget.book, next);
+    final text = await ReaderService.pageText(widget.book, next,
+        language: widget.settings.bookLanguage(widget.book.id));
     if (!mounted || sleep.hasExpired) return;
     if (text.trim().isEmpty) return;
     // No sentence map for this page, so onSegment will report chunk indices;
     // zero the offset rather than add them to a stale sentence position.
     _segmentOffset = 0;
+    _wordsMapped = false;
     noteSpeechStart(next, 0);
     await _tts.speak(text);
   }
@@ -736,9 +781,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
               menuItem(Icons.format_quote, 'Highlight this sentence',
                   () => unawaited(_annotateCurrent())),
               ...notesEntries(),
-              menuItem(Icons.record_voice_over_outlined, 'Voice',
-                  () => unawaited(_pickVoice()),
-                  subtitle: TtsService.engineName),
+              voiceEntry(),
               exportEntry(),
               menuToggle('Tap to read from here', _readFromTap,
                   () => _readFromTap = !_readFromTap),
@@ -790,6 +833,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
           // Restore the reading position once the document is actually laid out.
           if (_resumePage > 1 && _resumePage <= document.pages.length) {
             unawaited(controller.goToPage(pageNumber: _resumePage));
+          }
+          // Once, and only after the page has settled, so it reads the page
+          // being shown.
+          if (widget.autoPlay && !_autoPlayed) {
+            _autoPlayed = true;
+            Future<void>.delayed(const Duration(milliseconds: 600), () {
+              if (mounted) unawaited(togglePlay());
+            });
           }
         },
         onPageChanged: _onPageChanged,

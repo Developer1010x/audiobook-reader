@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:audiobook_reader/models/annotation.dart';
 import 'package:audiobook_reader/models/bookmark.dart';
+import 'package:audiobook_reader/services/speech/neural_speech.dart';
+import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/reader/bookmarks_sheet.dart';
 import 'package:audiobook_reader/ui/reader/music_sheet.dart';
 import 'package:audiobook_reader/ui/reader/notes_sheet.dart';
 import 'package:audiobook_reader/ui/reader/pause_widgets.dart';
+import 'package:audiobook_reader/ui/reader/reader_dialogs.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
+import 'package:audiobook_reader/ui/study/study_screen.dart';
 import 'package:flutter/material.dart';
 
 /// Bookmarks, highlights, the sheets and the menu entries both readers offer.
@@ -149,6 +153,7 @@ mixin ReaderActions<T extends StatefulWidget> on ReaderPlayback<T> {
   Widget readerMenu(List<PopupMenuEntry<VoidCallback>> Function() entries) =>
       PopupMenuButton<VoidCallback>(
         icon: const Icon(Icons.more_vert),
+        tooltip: 'More options',
         onSelected: (action) => action(),
         itemBuilder: (_) => entries(),
       );
@@ -196,7 +201,59 @@ mixin ReaderActions<T extends StatefulWidget> on ReaderPlayback<T> {
         menuItem(Icons.edit_note, 'Highlights and notes', openNotes,
             trailing: '${settings.annotationCount(book.id)}'),
         menuItem(Icons.bookmarks_outlined, 'All bookmarks', openBookmarks),
+        menuItem(Icons.style_outlined, 'Study this book', openStudy,
+            subtitle: 'Cards from its flashcards and highlights'),
       ];
+
+  void openStudy() => unawaited(Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => StudyScreen(bookId: book.id, bookTitle: book.title),
+        ),
+      ));
+
+  PopupMenuEntry<VoidCallback> voiceEntry() => menuItem(
+      Icons.record_voice_over_outlined, 'Voice', () => unawaited(pickVoice()),
+      subtitle: TtsService.engineName);
+
+  /// Choose this book's narrator, or correct the language it was detected as.
+  Future<void> pickVoice() async {
+    final voices = tts.availableVoices;
+    if (voices.isEmpty) {
+      snack('Get the natural voice in Settings → Read-aloud.');
+      return;
+    }
+    final choice = await showVoiceDialog(context,
+        voices: voices,
+        current: NeuralSpeech.resolve(tts.voice),
+        bookLanguage: settings.bookLanguage(book.id),
+        askLanguage: true);
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case VoicePicked(:final voice):
+        setState(() => tts.voice = voice);
+        await settings.setVoiceFor(book.id, voice,
+            language: NeuralSpeech.languageOf(voice));
+      case LanguagePicked(:final language):
+        await settings.setLanguageOverride(book.id, language);
+        // A narrator who speaks it, kept as this book's own choice so it
+        // sticks; the current one stays if it already speaks the language.
+        final narrator = NeuralSpeech.pick(
+          language: language,
+          available: voices,
+          lastVoice: NeuralSpeech.resolve(tts.voice),
+          languageVoice: settings.voiceForLanguage(language),
+        );
+        if (narrator != null) {
+          setState(() => tts.voice = narrator);
+          await settings.setVoiceFor(book.id, narrator,
+              language: NeuralSpeech.languageOf(narrator));
+        }
+        // Back to the list, so the narrator it landed on can be heard and
+        // changed in the same place.
+        if (mounted) await pickVoice();
+    }
+  }
 
   PopupMenuEntry<VoidCallback> exportEntry() => menuItem(
       Icons.file_download_outlined,

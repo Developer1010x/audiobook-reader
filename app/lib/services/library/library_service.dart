@@ -10,8 +10,11 @@ typedef _Candidate = ({File file, String title, String ext});
 /// Scans the configured library folder. Metadata only — the same rule the Python
 /// version held to: files are read in place, never copied, never moved.
 class LibraryService {
-  /// Formats the app can open. PDFs render as pages; the rest are flowed text.
-  static const supportedExtensions = {'pdf', 'txt', 'md', 'epub'};
+  /// Formats the app can open. PDFs render as pages; the rest are flowed text,
+  /// and slides (pptx, odp) show a slide per page.
+  static const supportedExtensions = {
+    'pdf', 'txt', 'md', 'epub', 'docx', 'odt', 'pptx', 'odp',
+  };
 
   /// Every book under [root], sorted by title.
   ///
@@ -35,7 +38,13 @@ class LibraryService {
     }
 
     final candidates = <_Candidate>[];
-    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+    // A subfolder that cannot be opened (no permission, a system folder) is
+    // reported as an error event, which would otherwise end the whole walk and
+    // show an empty library. Skip it; the listing carries on past it.
+    final entries = dir
+        .list(recursive: true, followLinks: false)
+        .handleError((_) {}, test: (e) => e is FileSystemException);
+    await for (final entity in entries) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
 

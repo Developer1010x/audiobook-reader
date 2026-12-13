@@ -1,5 +1,6 @@
 import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:flutter/material.dart';
 
 /// Behind a night-mode page, in both readers.
@@ -118,7 +119,12 @@ class ReaderTransport extends StatelessWidget {
         GestureDetector(
           onSecondaryTap: onOptions,
           onLongPress: onOptions,
-          child: IconButton.filledTonal(
+          child: IconButton.filled(
+            // Amber is the voice: this is the button that makes the book speak.
+            style: IconButton.styleFrom(
+              backgroundColor: Brand.voice,
+              foregroundColor: Brand.onVoice,
+            ),
             isSelected: paused,
             icon: tts.isPreparing && speaking
                 ? const SizedBox(
@@ -156,7 +162,17 @@ class ReaderTransport extends StatelessWidget {
         if (MediaQuery.sizeOf(context).width >= 780)
           SizedBox(
             width: 110,
-            child: Slider(value: tts.rate, min: 0.1, max: 1.0, onChanged: onRate),
+            child: Slider(
+              value: tts.rate,
+              min: 0.1,
+              max: 1.0,
+              // The label is for screen readers; continuous sliders show no
+              // value bubble, and this one should not start.
+              label: 'Reading speed',
+              showValueIndicator: ShowValueIndicator.never,
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+              onChanged: onRate,
+            ),
           ),
       ],
     );
