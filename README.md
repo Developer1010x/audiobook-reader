@@ -57,6 +57,16 @@ classifier guesses what each book is, which only affects what is recommended.
 
 These use public-domain books from [Project Gutenberg](https://www.gutenberg.org).
 
+### A tour of every feature
+
+![A tour of Audier: the launch, the library, asking a PDF a question, a novel read aloud word by word, pause options, reading-view settings, voices by language, Car Mode, a slide deck read aloud, notes with a diagram, study cards and settings](docs/screenshots/tour.gif)
+
+In order: the launch and library · a PDF with **AI assist**, a question answered with its page
+and how it was found · **read aloud** with the sentence and the spoken word lit · **pause
+options** · text size, width and line spacing · **voices** grouped by language · **Car Mode** ·
+a **slide deck** read word by word · **notes with a diagram** · **study** cards · **settings**.
+The wait while the local model answered is cut out. [Watch it as a video (MP4)](docs/screenshots/tour.mp4).
+
 | | |
 |---|---|
 | ![The library, with Continue reading, suggestions and folders](docs/screenshots/library.png) | ![A PDF page in the reader](docs/screenshots/reader.png) |
@@ -65,12 +75,12 @@ These use public-domain books from [Project Gutenberg](https://www.gutenberg.org
 | **AI assist:** docked beside the page, with suggested questions | **Ask this book:** answers cite their pages and explain how they were found |
 | ![A sentence highlighted as it is read aloud](docs/screenshots/read-aloud.png) | ![The paused bar over the page](docs/screenshots/paused.png) |
 | **Read aloud:** the sentence being spoken is highlighted | **Paused:** how long, which page, and Resume |
-| ![Pause options](docs/screenshots/pause-options.png) | ![A tour of the main screens](docs/screenshots/tour.gif) |
-| **Pause options:** pause for a while, later, or rewind after a break | **A tour** of the main screens |
+| ![Pause options](docs/screenshots/pause-options.png) | ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) |
+| **Pause options:** pause for a while, later, or rewind after a break | **AI settings:** Auto uses AI on your computer first |
 | ![Lesson notes with a diagram drawn in the app](docs/screenshots/notes-diagram.png) | ![A slide being read aloud, word by word, with speaker notes](docs/screenshots/slides.png) |
 | **Notes with diagrams:** Markdown is rendered, and Mermaid diagrams are drawn in the app, offline | **Slides:** PowerPoint decks shown a slide at a time with speaker notes; each word lights up as it is spoken |
-| ![A study card with its answer and four grades](docs/screenshots/study.png) | ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) |
-| **Study:** flashcards and highlights come back just before you would forget them | **AI settings:** Auto uses AI on your computer first |
+| ![A study card with its answer and four grades](docs/screenshots/study.png) | |
+| **Study:** flashcards and highlights come back just before you would forget them | |
 
 ---
 
