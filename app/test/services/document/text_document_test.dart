@@ -163,6 +163,71 @@ void main() {
       );
     });
 
+    /// An EPUB from raw parts, for layouts [writeEpub] does not produce.
+    File rawEpub(Map<String, String> files) {
+      final archive = Archive();
+      for (final f in files.entries) {
+        final bytes = utf8.encode(f.value);
+        archive.add(ArchiveFile(f.key, bytes.length, bytes));
+      }
+      return File('${tmp.path}/raw.epub')
+        ..writeAsBytesSync(ZipEncoder().encode(archive));
+    }
+
+    const container = '''
+<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>''';
+    String chapter(String body) =>
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>$body</p></body></html>';
+
+    test('reads an OPF whose elements carry a namespace prefix', () async {
+      final file = rawEpub({
+        'META-INF/container.xml': container,
+        'OEBPS/content.opf': '''
+<?xml version="1.0"?>
+<opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="2.0">
+  <opf:manifest><opf:item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></opf:manifest>
+  <opf:spine><opf:itemref idref="c"/></opf:spine>
+</opf:package>''',
+        'OEBPS/c.xhtml': chapter('Prefixed body.'),
+      });
+      final doc = await TextDocument.open(bookFor(file, 'epub'));
+      expect(doc.pages.single.text, contains('Prefixed body.'));
+    });
+
+    test('finds a chapter whose href is percent-encoded', () async {
+      final file = rawEpub({
+        'META-INF/container.xml': container,
+        'OEBPS/content.opf': '''
+<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest><item id="c" href="Chapter%201.xhtml" media-type="application/xhtml+xml"/></manifest>
+  <spine><itemref idref="c"/></spine>
+</package>''',
+        'OEBPS/Chapter 1.xhtml': chapter('Spaced body.'),
+      });
+      final doc = await TextDocument.open(bookFor(file, 'epub'));
+      expect(doc.pages.single.text, contains('Spaced body.'));
+    });
+
+    test('a file named with a bare % does not break the whole book', () async {
+      final file = rawEpub({
+        'OEBPS/images/50%off.jpg': 'not really a picture',
+        'META-INF/container.xml': container,
+        'OEBPS/content.opf': '''
+<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest>
+  <spine><itemref idref="c"/></spine>
+</package>''',
+        'OEBPS/c.xhtml': chapter('Still readable.'),
+      });
+      final doc = await TextDocument.open(bookFor(file, 'epub'));
+      expect(doc.pages.single.text, contains('Still readable.'));
+    });
+
     test('an EPUB with no readable text is rejected, not silently empty', () async {
       final file = writeEpub(tmp, chapters: []);
       await expectLater(

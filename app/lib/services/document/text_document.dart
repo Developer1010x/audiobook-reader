@@ -97,12 +97,23 @@ class TextDocument {
   static TextDocument _parseEpub(Uint8List bytes) {
     final archive = ZipDecoder().decodeBytes(bytes);
 
+    // An href is a URL, so `Chapter%201.xhtml` names `Chapter 1.xhtml`. A bare
+    // `%` in a file name is not an encoding and must not stop the book opening.
+    String decoded(String name) {
+      try {
+        return Uri.decodeFull(name);
+      } on ArgumentError {
+        return name;
+      }
+    }
+
     String? readFile(String path) {
       final normalised = path.replaceAll('\\', '/');
+      final wanted = {normalised, decoded(normalised)};
       for (final entry in archive.files) {
         if (!entry.isFile) continue;
-        if (entry.name == normalised ||
-            Uri.decodeFull(entry.name) == normalised) {
+        if (wanted.contains(entry.name) ||
+            wanted.contains(decoded(entry.name))) {
           return utf8.decode(entry.readBytes() ?? [], allowMalformed: true);
         }
       }
@@ -113,7 +124,7 @@ class TextDocument {
     if (container == null) throw const FormatException('Not a valid EPUB.');
 
     final opfPath = XmlDocument.parse(container)
-        .findAllElements('rootfile')
+        .findAllElements('rootfile', namespaceUri: '*')
         .first
         .getAttribute('full-path');
     if (opfPath == null) throw const FormatException('EPUB has no OPF.');
@@ -125,7 +136,7 @@ class TextDocument {
 
     // manifest id -> href
     final manifest = <String, String>{};
-    for (final item in opf.findAllElements('item')) {
+    for (final item in opf.findAllElements('item', namespaceUri: '*')) {
       final id = item.getAttribute('id');
       final href = item.getAttribute('href');
       if (id != null && href != null) manifest[id] = href;
@@ -136,7 +147,7 @@ class TextDocument {
 
     // Sequential by necessity: each section's first page number depends on how
     // many pages every earlier section produced.
-    for (final ref in opf.findAllElements('itemref')) {
+    for (final ref in opf.findAllElements('itemref', namespaceUri: '*')) {
       final href = manifest[ref.getAttribute('idref')];
       if (href == null) continue;
 
