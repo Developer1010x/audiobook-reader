@@ -67,8 +67,10 @@ These use public-domain books from [Project Gutenberg](https://www.gutenberg.org
 | **Read aloud:** the sentence being spoken is highlighted | **Paused:** how long, which page, and Resume |
 | ![Pause options](docs/screenshots/pause-options.png) | ![A tour of the main screens](docs/screenshots/tour.gif) |
 | **Pause options:** pause for a while, later, or rewind after a break | **A tour** of the main screens |
-| ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) | |
-| **AI settings:** Auto uses AI on your computer first | |
+| ![Lesson notes with a diagram drawn in the app](docs/screenshots/notes-diagram.png) | ![A slide being read aloud, word by word, with speaker notes](docs/screenshots/slides.png) |
+| **Notes with diagrams:** Markdown is rendered, and Mermaid diagrams are drawn in the app, offline | **Slides:** PowerPoint decks shown a slide at a time with speaker notes; each word lights up as it is spoken |
+| ![A study card with its answer and four grades](docs/screenshots/study.png) | ![Choosing an AI provider in Settings](docs/screenshots/settings-ai.png) |
+| **Study:** flashcards and highlights come back just before you would forget them | **AI settings:** Auto uses AI on your computer first |
 
 ---
 
