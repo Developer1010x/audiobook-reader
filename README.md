@@ -108,12 +108,13 @@ API keys are entered in Settings and kept in the platform's secure store (throug
 
 | Platform | File | First launch |
 |---|---|---|
-| **macOS** 12+ (Apple silicon and Intel) | `audiobook-reader-2.0.0-macos.dmg` | Drag Audier to Applications and open it. macOS blocks it once because it is not notarized: go to **System Settings → Privacy & Security → Open Anyway** |
-| **Windows** 10/11 | `audiobook-reader-2.0.0-windows-x64.zip` | Extract the whole zip and run **Install Audier.bat** (choose **More info → Run anyway** if Windows asks). It installs for you alone and adds Start-menu and desktop shortcuts |
+| **macOS** 12+ (Apple silicon and Intel) | `audiobook-reader-*-macos.dmg` | Drag Audier to Applications and open it. macOS blocks it once because it is not notarized: go to **System Settings → Privacy & Security → Open Anyway** |
+| **Windows** 10/11 | `audiobook-reader-*-windows-x64.zip` | Extract the whole zip and run **Install Audier.bat** (choose **More info → Run anyway** if Windows asks). It installs for you alone and adds Start-menu and desktop shortcuts |
 | **Linux**, any distribution | `.AppImage` | `chmod +x audiobook-reader-*.AppImage`, then run it |
 | **Debian / Ubuntu** | `.deb` | `sudo apt install ./audiobook-reader_*_amd64.deb` |
 
-Nothing else is needed: no Python, no packages, no account.
+Nothing else is needed: no Python, no packages, no account. From 2.0.1 on, Audier offers
+new versions itself.
 
 ### 2. Choose your books
 
