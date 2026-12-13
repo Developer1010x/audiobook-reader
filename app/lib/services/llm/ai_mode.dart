@@ -1,3 +1,32 @@
+/// How to draw a diagram so the app can show it.
+///
+/// The in-app renderer understands a small subset of Mermaid, not the whole
+/// language. A model left to itself writes `graph`, `subgraph`, styling and
+/// sequence diagrams, all of which would arrive as an unreadable code block —
+/// so the subset is spelled out, with an example, every time.
+const mermaidRules = 'Diagram rules — follow exactly, or the diagram will not '
+    'display:\n'
+    '- Put the diagram in a fenced code block that opens with ```mermaid and '
+    'closes with ```.\n'
+    '- The first line is either flowchart TD (top to bottom) or flowchart LR '
+    '(left to right). No other diagram type.\n'
+    '- Each node is a short id (letters and digits only) followed by its shape: '
+    'A[text] for a step or idea, B(text) for a start or end, C{text} for a '
+    'question or decision.\n'
+    '- Each edge is A --> B, or A -->|label| B when the link needs a word.\n'
+    '- One node or edge per line. At most 10 nodes.\n'
+    '- Node and label text: at most five words, with no brackets, braces, '
+    'quotes, pipes or semicolons inside.\n'
+    '- Nothing else: no subgraph, style, classDef, click, comments or icons.\n'
+    'Example:\n'
+    '```mermaid\n'
+    'flowchart TD\n'
+    '  A(Seed) --> B[Germination]\n'
+    '  B --> C{Enough light?}\n'
+    '  C -->|yes| D[Growth]\n'
+    '  C -->|no| E[Wilting]\n'
+    '```';
+
 /// What the user wants the model to *do* with a passage.
 ///
 /// The same chapter serves different purposes: skimming before a meeting,
@@ -68,6 +97,48 @@ enum AiMode {
         'For each: the term, then a one-line definition *as this passage uses '
         'it* — not a generic dictionary definition. If the passage does not '
         'define a term it uses, say "used but not defined here".',
+  ),
+
+  /// A learner looking at a slide or page they do not yet understand.
+  explain(
+    label: 'Explain',
+    description: 'What it means, why it matters, with an example',
+    icon: 0xe37c, // Icons.lightbulb_outline
+    prompt: 'Explain the slide or page below to a learner meeting this '
+        'material for the first time. Use these headings:\n'
+        '**What it says** — the content in plain language, defining every '
+        'term a newcomer would not know.\n'
+        '**Why it matters** — what this makes possible or explains, and how '
+        'it connects to the ideas around it.\n'
+        '**Example** — one concrete, everyday example or analogy that makes '
+        'the main idea click.\n'
+        '**Diagram** — only when the material involves a process, sequence, '
+        'cycle, hierarchy, cause and effect, or a decision: one diagram of it. '
+        'Otherwise leave this heading out entirely; never force a diagram.\n'
+        'Cover at most {n} key ideas. Slides are terse — expand each fragment '
+        'into what the presenter would say, but do not add claims the material '
+        'does not support.\n\n'
+        '$mermaidRules',
+  ),
+
+  /// A teacher preparing to teach this slide or page.
+  teach(
+    label: 'Teach',
+    description: 'Lesson outline, class question, misconceptions',
+    icon: 0xf04d1, // Icons.co_present
+    prompt: 'Help a teacher teach the slide or page below. Use these '
+        'headings:\n'
+        '**Lesson outline** — the order to present it in, {n} steps at most, '
+        'each one line saying what to do or show.\n'
+        '**Key points to stress** — what students must leave knowing.\n'
+        '**Ask the class** — one question that checks understanding rather '
+        'than recall, with the answer you are hoping for.\n'
+        '**Common misconceptions** — what students typically get wrong here, '
+        'and how to correct each.\n'
+        '**Diagram** — one diagram for the board: the process, the hierarchy, '
+        'or how the main ideas connect.\n'
+        'Keep it practical and ready to use in class.\n\n'
+        '$mermaidRules',
   );
 
   const AiMode({
@@ -90,7 +161,14 @@ enum AiMode {
         AiMode.interview => 6,
         AiMode.flashcards => 8,
         AiMode.keyTerms => 8,
+        AiMode.explain => 3,
+        AiMode.teach => 5,
       };
+
+  /// Explaining and teaching need more than the passage itself: an everyday
+  /// example, a misconception, a diagram. The summary modes are held strictly
+  /// to the text; these may add teaching material around it.
+  bool get teaches => this == AiMode.explain || this == AiMode.teach;
 
   /// The full prompt sent to the model.
   String build(String text, {int? count}) {

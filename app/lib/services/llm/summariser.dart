@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:audiobook_reader/core/concurrency.dart';
 import 'package:audiobook_reader/services/llm/ai_mode.dart';
 import 'package:audiobook_reader/services/llm/llm_error.dart';
+import 'package:audiobook_reader/services/llm/llm_prompt.dart' show lengthInstruction;
 import 'package:audiobook_reader/services/llm/llm_provider.dart';
 import 'package:audiobook_reader/services/llm/summary_cache.dart';
 import 'package:audiobook_reader/services/llm/summary_length.dart';
@@ -403,7 +404,7 @@ class Summariser {
       'Below are notes taken from $parts consecutive sections of one passage.\n'
       'Working ONLY from these notes, produce the final answer.\n\n'
       '${mode.prompt.replaceAll('{n}', '${length.count}')}\n\n'
-      '${length.instruction}\n\n'
+      '${lengthInstruction(mode, length)}\n\n'
       'Merge duplicate points across sections rather than repeating them, and '
       'keep the original order of ideas.';
 

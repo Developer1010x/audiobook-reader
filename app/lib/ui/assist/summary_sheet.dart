@@ -36,6 +36,8 @@ const _modeIcons = <AiMode, IconData>{
   AiMode.interview: Icons.person,
   AiMode.flashcards: Icons.style,
   AiMode.keyTerms: Icons.list_alt,
+  AiMode.explain: Icons.lightbulb_outline,
+  AiMode.teach: Icons.co_present,
 };
 
 /// The only place in the app that contacts an LLM, and only when the user asks
@@ -80,8 +82,14 @@ class SummarySheet extends StatefulWidget {
 class _SummarySheetState extends State<SummarySheet> {
   late int _start = widget.initialPage;
   late int _end = widget.initialPage;
-  late AiMode _mode = widget.settings.aiMode;
+  late AiMode _mode = widget.book.isPresentation
+      ? widget.settings.slidesAiMode
+      : widget.settings.aiMode;
   late SummaryLength _length = widget.settings.summaryLength;
+
+  /// Bumped when the page range is set from code, so the From/To fields —
+  /// which only read their value when built — show it.
+  int _rangeEpoch = 0;
 
   bool _running = false;
   String? _result;
@@ -271,6 +279,16 @@ class _SummarySheetState extends State<SummarySheet> {
     ));
   }
 
+  /// Explain mode, on just the slide the panel was opened from.
+  Future<void> _explainThisSlide() {
+    setState(() {
+      _mode = AiMode.explain;
+      _start = _end = widget.initialPage;
+      _rangeEpoch++;
+    });
+    return _run();
+  }
+
   @override
   void dispose() {
     // Closing the sheet must stop work nobody will see — on a cloud provider
@@ -336,6 +354,16 @@ class _SummarySheetState extends State<SummarySheet> {
           ),
           const Divider(height: 36),
 
+          // The one-press path for a deck: the slide on screen, explained.
+          if (widget.book.isPresentation) ...[
+            FilledButton.tonalIcon(
+              onPressed: _running ? null : _explainThisSlide,
+              icon: const Icon(Icons.lightbulb_outline, size: 18),
+              label: const Text('Explain this slide'),
+            ),
+            const SizedBox(height: 18),
+          ],
+
           // What to do with the passage — the same pages serve very different
           // purposes, so this is the first choice, not a buried setting.
           Text('What do you need?', style: theme.textTheme.labelLarge),
@@ -351,7 +379,11 @@ class _SummarySheetState extends State<SummarySheet> {
                   selected: _mode == mode,
                   onSelected: (_) {
                     setState(() => _mode = mode);
-                    widget.settings.setAiMode(mode);
+                    if (widget.book.isPresentation) {
+                      widget.settings.setSlidesAiMode(mode);
+                    } else {
+                      widget.settings.setAiMode(mode);
+                    }
                   },
                 ),
             ],
@@ -399,6 +431,7 @@ class _SummarySheetState extends State<SummarySheet> {
           const SizedBox(height: 16),
 
           Row(
+            key: ValueKey(_rangeEpoch),
             children: [
               Expanded(child: _pageField('From', _start, (v) => setState(() => _start = v))),
               const SizedBox(width: 12),

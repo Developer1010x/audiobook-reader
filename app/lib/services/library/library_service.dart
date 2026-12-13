@@ -10,8 +10,11 @@ typedef _Candidate = ({File file, String title, String ext});
 /// Scans the configured library folder. Metadata only — the same rule the Python
 /// version held to: files are read in place, never copied, never moved.
 class LibraryService {
-  /// Formats the app can open. PDFs render as pages; the rest are flowed text.
-  static const supportedExtensions = {'pdf', 'txt', 'md', 'epub'};
+  /// Formats the app can open. PDFs render as pages; the rest are flowed text,
+  /// and slides (pptx, odp) show a slide per page.
+  static const supportedExtensions = {
+    'pdf', 'txt', 'md', 'epub', 'docx', 'odt', 'pptx', 'odp',
+  };
 
   /// Every book under [root], sorted by title.
   ///
