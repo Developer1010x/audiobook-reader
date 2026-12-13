@@ -340,6 +340,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     // leave the next one added needing to remember.
     sleep.clearExpiry();
     await _tts.stop();
+    if (!mounted) return; // closed while the voice stopped
     _segmentOffset = from;
     noteSpeechStart(page, from);
     setState(() => _activeSegment = from);

@@ -112,6 +112,15 @@ void main() {
     expect(TtsService.bestSystemVoice(voices.take(1).toList(), 'en'), isNull);
   });
 
+  test('a voice whose reader has closed says nothing', () async {
+    // The reader awaits stop() before speaking; closed in that gap, it used to
+    // start a voice nobody could stop.
+    final tts = TtsService(preferNeural: false)..dispose();
+    await tts.speakSegments(['Too late.']);
+    await tts.speak('Too late.');
+    expect(calls, isNot(contains('speak')));
+  });
+
   test('an incomplete voice download does not count as installed', () {
     final dir = Directory.systemTemp.createTempSync('audier_voice');
     addTearDown(() => dir.deleteSync(recursive: true));

@@ -276,7 +276,8 @@ class TtsService extends ChangeNotifier {
     }
     await (_bestSystemVoice ??= _chooseSystemVoice());
     await _tts.setSpeechRate(_rate);
-    if (session != _session) return; // stopped while we were getting ready
+    // Stopped, or closed, while we were getting ready.
+    if (session != _session || _disposed) return;
     _systemText = '$text';
     _segmentStarts = starts;
     _segmentAt = 0;
@@ -303,12 +304,18 @@ class TtsService extends ChangeNotifier {
   String _prepare(String text) =>
       Pronunciations.apply(_clean(text), pronunciations);
 
+  /// Set by [dispose]. A reader closed while it awaited stop() would otherwise
+  /// go on to start a voice that nothing is left to stop.
+  bool _disposed = false;
+
   Future<void> speak(String text) async {
+    if (_disposed) return;
     final clean = _prepare(text);
     if (clean.isEmpty) return;
 
     if (usingNeural) {
       await stop();
+      if (_disposed) return;
       await _speakNeural(_chunk(clean));
       return;
     }
@@ -325,9 +332,10 @@ class TtsService extends ChangeNotifier {
   /// split (so it knows each segment's position), and gets told when each one
   /// starts.
   Future<void> speakSegments(List<String> segments) async {
-    if (segments.isEmpty) return;
+    if (segments.isEmpty || _disposed) return;
     if (usingNeural) {
       await stop();
+      if (_disposed) return;
       // Kept in step with the caller's list even where one is empty (a stray
       // page number), or every highlight after it would be a sentence out.
       await _speakNeural(segments.map(_prepare).toList());
@@ -344,6 +352,7 @@ class TtsService extends ChangeNotifier {
 
   Future<void> _speakLinux(String text) async {
     await stop();
+    if (_disposed) return;
     // spd-say rate is -100..100; the app's 0.1..1.0 maps onto it with 0.5 as normal.
     final rate = ((_rate - 0.5) * 200).round().clamp(-100, 100);
     try {
@@ -707,6 +716,7 @@ class TtsService extends ChangeNotifier {
     // notifyListeners() on a disposed notifier. Bumping the session is the same
     // signal stop() uses, so the pipeline exits through its own cleanup and its
     // unplayed renders are discarded.
+    _disposed = true;
     _session++;
     _preparing = false;
     _resumed?.complete();
