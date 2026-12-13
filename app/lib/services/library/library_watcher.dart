@@ -44,13 +44,13 @@ class LibraryWatcher {
       return;
     }
     _watch(root, recursive: false);
-    try {
-      await for (final e in Directory(root).list(recursive: true, followLinks: false)) {
-        if (_closed) return;
-        if (e is Directory) _watch(e.path, recursive: false);
-      }
-    } on FileSystemException {
-      // An unreadable subfolder: what was already watched keeps working.
+    // An unreadable subfolder is an error event; skipped, so the folders
+    // listed after it are still watched rather than the walk ending there.
+    await for (final e in Directory(root)
+        .list(recursive: true, followLinks: false)
+        .handleError((_) {}, test: (e) => e is FileSystemException)) {
+      if (_closed) return;
+      if (e is Directory) _watch(e.path, recursive: false);
     }
   }
 

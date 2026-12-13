@@ -128,6 +128,21 @@ void main() {
       expect(await LibraryService.scan(root.path), isEmpty);
     });
 
+    test('one folder it may not open does not hide the whole library',
+        () async {
+      // Books on both sides of it, so the walk must carry on past the error.
+      touch('a.pdf');
+      touch('b_locked/b.pdf');
+      touch('c/c.pdf');
+      touch('d.pdf');
+      final locked = Directory('${root.path}/b_locked');
+      await Process.run('chmod', ['000', locked.path]);
+      addTearDown(() => Process.run('chmod', ['755', locked.path]));
+
+      final books = await LibraryService.scan(root.path);
+      expect(books.map((b) => b.title), ['a', 'c', 'd']);
+    }, skip: Platform.isWindows ? 'needs chmod' : false);
+
     test('a missing root fails clearly rather than returning empty', () async {
       await expectLater(
         LibraryService.scan('${root.path}/does-not-exist'),
