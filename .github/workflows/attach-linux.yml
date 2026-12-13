@@ -37,6 +37,11 @@ jobs:
           dpkg-deb -I dist/*.deb
           file dist/*.AppImage
           tar tzf dist/*.tar.gz | grep -q audiobook-reader/audiobook_reader
+          # Fixed names (since 2.1.0), so releases/latest/download/<name> links
+          # always fetch the newest build. The updater matches only the endings.
+          mv dist/*_amd64.deb dist/Audier_amd64.deb
+          mv dist/*-x86_64.AppImage dist/Audier-x86_64.AppImage
+          mv dist/*-linux-x64.tar.gz dist/Audier-linux-x64.tar.gz
           gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release download "$TAG" --pattern SHA256SUMS.txt --dir sums --repo "$GITHUB_REPOSITORY"
           (cd dist && sha256sum *) >> sums/SHA256SUMS.txt
