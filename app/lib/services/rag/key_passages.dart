@@ -18,13 +18,19 @@ List<Passage> keyPassages(List<Passage> all, int budget, {int sections = 12}) {
   if (total <= budget) return all;
 
   final words = [for (final p in all) KeywordIndex.words(p.text).toList()];
+  // Each passage's distinct words, made once: the scoring and the repeat check
+  // below used to rebuild them for every comparison.
+  final bags = [for (final w in words) w.toSet()];
   final inPassages = <String, int>{};
-  for (final w in words) {
-    for (final term in w.toSet()) {
+  for (final bag in bags) {
+    for (final term in bag) {
       inPassages[term] = (inPassages[term] ?? 0) + 1;
     }
   }
-  double rarity(String term) => log(all.length / inPassages[term]!);
+  final rarities = {
+    for (final e in inPassages.entries) e.key: log(all.length / e.value),
+  };
+  double rarity(String term) => rarities[term]!;
 
   final kept = <int>[];
   final count = min(sections, all.length);
@@ -42,7 +48,7 @@ List<Passage> keyPassages(List<Passage> all, int budget, {int sections = 12}) {
       }
     }
     double score(int i) {
-      final own = words[i].toSet();
+      final own = bags[i];
       if (own.length < 6) return 0; // a heading, a page number, a caption
       var sum = 0.0;
       for (final term in own) {
@@ -59,11 +65,12 @@ List<Passage> keyPassages(List<Passage> all, int budget, {int sections = 12}) {
     for (final i in ranked) {
       final length = all[i].text.length;
       if (length > share) continue;
-      final own = words[i].toSet();
+      final own = bags[i];
       final repeats = chosen.any((j) {
-        final other = words[j].toSet();
-        return own.intersection(other).length / max(1, own.union(other).length) >
-            0.6;
+        final other = bags[j];
+        final shared = own.where(other.contains).length;
+        // |A ∪ B| = |A| + |B| − |A ∩ B|, without building either set.
+        return shared / max(1, own.length + other.length - shared) > 0.6;
       });
       if (repeats) continue;
       chosen.add(i);

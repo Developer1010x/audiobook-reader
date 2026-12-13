@@ -123,6 +123,42 @@ void main() {
       expect(index.search('the of and'), isEmpty);
     });
 
+    test('splits words exactly as the Unicode letter-or-digit regex would', () {
+      // The scanner replaced this regex for speed; it must not change a word.
+      final reference = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+      for (final text in [
+        'Plain English, with punctuation—and dashes; 42 numbers & 3.14.',
+        "Café à Paris, naïve coöperation, Straße, İstanbul, don't",
+        'Ελληνικά κείμενα και русский текст, 日本語の文章, عربي ١٢٣',
+        'Emoji 😀 between words, 𝔘𝔫𝔦𝔠𝔬𝔡𝔢 letters, and 𐐷 outside the BMP',
+        'dx/dy = 2x² + ½; x₁ ≤ y₂ — ²³ superscripts',
+        'a I to of the networks running ties tested',
+        '',
+        '   \n\t ',
+      ]) {
+        final expected = [
+          for (final m in reference.allMatches(text.toLowerCase()))
+            if (m[0]!.length >= 2) m[0]!,
+        ];
+        // words() also drops stop words and stems; compare on that basis.
+        // Each regex word must come through as one word (or be dropped as a
+        // stop word), never split or trimmed beyond its stem...
+        for (final w in expected) {
+          final alone = KeywordIndex.words(w).toList();
+          expect(alone.length, lessThanOrEqualTo(1), reason: w);
+          if (alone.isNotEmpty) {
+            expect(w.startsWith(alone.single), isTrue, reason: w);
+            expect(alone.single.length, greaterThanOrEqualTo(w.length - 3),
+                reason: w);
+          }
+        }
+        // ...and in the whole text, no two may run together.
+        expect(KeywordIndex.words(text).toList(),
+            [for (final w in expected) ...KeywordIndex.words(w)],
+            reason: text);
+      }
+    });
+
     test('fusing rewards what both methods found', () {
       expect(fuse([[1, 2, 3], [2, 4]]).first, 2);
     });

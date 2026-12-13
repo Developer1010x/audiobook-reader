@@ -54,7 +54,14 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   bool _loading = true;
 
   int _page = 1;
-  int? _activeSentence;
+
+  /// The spoken sentence. A notifier, so that following the voice repaints
+  /// only the page text: a `setState` per sentence rebuilt the whole screen,
+  /// app bar and transport included, 424 widgets each time.
+  final _active = ValueNotifier<int?>(null);
+  int? get _activeSentence => _active.value;
+  set _activeSentence(int? value) => _active.value = value;
+
   int _sentenceOffset = 0;
   double _fontSize = 17;
   late bool _night = widget.settings.nightMode;
@@ -81,7 +88,13 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       // Before the setState, and only when non-null: stop() clears the
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
-      setState(() => _activeSentence = active);
+      // Car Mode shows the sentence in its overlay, which is built with the
+      // screen; otherwise only the text listening to [_active] needs to change.
+      if (inCarMode) {
+        setState(() => _activeSentence = active);
+      } else {
+        _activeSentence = active;
+      }
       if (active != null && _autoScroll) _scrollTo(active);
     };
     _tts.onPageFinished = _autoAdvance;
@@ -370,6 +383,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     for (final sentence in _sentences) {
       sentence.recognizer.dispose();
     }
+    _active.dispose(); // after the TTS, whose dispose may still report a stop
     super.dispose();
   }
 
@@ -517,43 +531,46 @@ class _TextReaderScreenState extends State<TextReaderScreen>
           child: ConstrainedBox(
             // A comfortable measure — long lines are hard to track by eye.
             constraints: const BoxConstraints(maxWidth: 720),
-            child: SelectableText.rich(
-              contextMenuBuilder: (context, editable) {
-                final value = editable.textEditingValue;
-                final selected = value.selection.textInside(value.text);
-                return AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: editable.contextMenuAnchors,
-                  buttonItems: [
-                    ...editable.contextMenuButtonItems,
-                    ContextMenuButtonItem(
-                      label: 'Highlight',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        annotate(selected);
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: 'Read from here',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        _speakFromOffset(value.selection.start);
-                      },
-                    ),
+            child: ValueListenableBuilder<int?>(
+              valueListenable: _active,
+              builder: (context, active, _) => SelectableText.rich(
+                contextMenuBuilder: (context, editable) {
+                  final value = editable.textEditingValue;
+                  final selected = value.selection.textInside(value.text);
+                  return AdaptiveTextSelectionToolbar.buttonItems(
+                    anchors: editable.contextMenuAnchors,
+                    buttonItems: [
+                      ...editable.contextMenuButtonItems,
+                      ContextMenuButtonItem(
+                        label: 'Highlight',
+                        onPressed: () {
+                          ContextMenuController.removeAny();
+                          annotate(selected);
+                        },
+                      ),
+                      ContextMenuButtonItem(
+                        label: 'Read from here',
+                        onPressed: () {
+                          ContextMenuController.removeAny();
+                          _speakFromOffset(value.selection.start);
+                        },
+                      ),
+                    ],
+                  );
+                },
+                TextSpan(
+                  children: [
+                    for (var i = 0; i < _sentences.length; i++)
+                      TextSpan(
+                        text: _sentences[i].text,
+                        style: i == active ? highlight : base,
+                        // Tap a sentence to start reading from exactly there.
+                        recognizer: _sentences[i].recognizer,
+                      ),
                   ],
-                );
-              },
-              TextSpan(
-                children: [
-                  for (var i = 0; i < _sentences.length; i++)
-                    TextSpan(
-                      text: _sentences[i].text,
-                      style: i == _activeSentence ? highlight : base,
-                      // Tap a sentence to start reading from exactly there.
-                      recognizer: _sentences[i].recognizer,
-                    ),
-                ],
+                ),
+                style: base,
               ),
-              style: base,
             ),
           ),
         ),
