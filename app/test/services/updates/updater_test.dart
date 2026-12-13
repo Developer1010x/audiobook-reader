@@ -162,8 +162,103 @@ void main() {
       expect(mac, contains("'/Applications/My Apps/Audier.app'"));
     }, skip: Platform.isWindows ? 'needs sh' : false);
 
+    /// A pid nothing answers to any more, so the scripts do not wait.
+    Future<int> deadPid() async {
+      final p = await Process.start('true', const []);
+      await p.exitCode;
+      return p.pid;
+    }
+
+    test('a failed Linux update still reopens the app it closed', () async {
+      final root = await Directory.systemTemp.createTemp('audier_inst_');
+      addTearDown(() => root.delete(recursive: true));
+      final dir = Directory('${root.path}/app')..createSync();
+      final marker = File('${root.path}/launched');
+      File('${dir.path}/audiobook_reader')
+          .writeAsStringSync('#!/bin/sh\ntouch "${marker.path}"\n');
+      await Process.run('chmod', ['+x', '${dir.path}/audiobook_reader']);
+      final work = Directory('${root.path}/work')..createSync();
+      final bad = File('${work.path}/a.tar.gz')..writeAsStringSync('not a tarball');
+      final script = File('${work.path}/update.sh')
+        ..writeAsStringSync(
+            Installer.linuxScript(await deadPid(), bad.path, dir.path, work.path));
+      await Process.run('sh', [script.path]);
+      for (var i = 0; i < 50 && !marker.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(marker.existsSync(), isTrue);
+    }, skip: Platform.isWindows ? 'needs sh' : false);
+
+    test('a failed macOS update still reopens the app it closed', () async {
+      final root = await Directory.systemTemp.createTemp('audier_inst_');
+      addTearDown(() => root.delete(recursive: true));
+      // Stand-ins for the system tools, so nothing real is mounted or opened.
+      final bin = Directory('${root.path}/bin')..createSync();
+      final opened = File('${root.path}/opened');
+      File('${bin.path}/hdiutil').writeAsStringSync('#!/bin/sh\nexit 1\n');
+      File('${bin.path}/open')
+          .writeAsStringSync('#!/bin/sh\necho "\$1" > "${opened.path}"\n');
+      await Process.run(
+          'chmod', ['+x', '${bin.path}/hdiutil', '${bin.path}/open']);
+      final work = Directory('${root.path}/work')..createSync();
+      final app = '${root.path}/Audier.app';
+      final script = File('${work.path}/update.sh')
+        ..writeAsStringSync(Installer.macScript(
+            await deadPid(), '${work.path}/a.dmg', app, work.path));
+      await Process.run('sh', [script.path], environment: {
+        'PATH': '${bin.path}:${Platform.environment['PATH']}',
+      });
+      expect(opened.existsSync(), isTrue);
+      expect(opened.readAsStringSync().trim(), app);
+    }, skip: Platform.isWindows ? 'needs sh' : false);
+
+    test('the Windows script holds no path, so any user name survives', () {
+      // cmd reads a script in the console code page, not UTF-8: a path like
+      // this one written into it is garbled, and tar finds no zip.
+      const zip = r'C:\Users\José\AppData\Local\Temp\u\a.zip';
+      final s = Installer.windowsScript(1);
+      expect(s.codeUnits.every((c) => c < 128), isTrue, reason: s);
+      final env = Installer.windowsEnvironment(zip, r'C:\Users\José\Audier',
+          r'C:\Users\José\AppData\Local\Temp\u');
+      for (final name in env.keys) {
+        expect(s, contains('%$name%'));
+      }
+      expect(env.values, contains(zip));
+      // And a failed unpack still reopens the app rather than leaving it shut.
+      expect(s, isNot(contains('exit /b')));
+    });
+
+    test('a Linux update replaces the app and starts the new one', () async {
+      final root = await Directory.systemTemp.createTemp('audier_inst_');
+      addTearDown(() => root.delete(recursive: true));
+      final dir = Directory('${root.path}/app')..createSync();
+      File('${dir.path}/audiobook_reader').writeAsStringSync('old');
+      await Process.run('chmod', ['+x', '${dir.path}/audiobook_reader']);
+      File('${dir.path}/mine.txt').writeAsStringSync('kept');
+      final marker = File('${root.path}/launched');
+      final staging = Directory('${root.path}/src/audiobook-reader')
+        ..createSync(recursive: true);
+      File('${staging.path}/audiobook_reader')
+          .writeAsStringSync('#!/bin/sh\ntouch "${marker.path}"\n');
+      await Process.run('chmod', ['+x', '${staging.path}/audiobook_reader']);
+      final work = Directory('${root.path}/work')..createSync();
+      final tarball = '${work.path}/a.tar.gz';
+      await Process.run('tar', ['czf', tarball, '-C', '${root.path}/src', 'audiobook-reader']);
+      final script = File('${work.path}/update.sh')
+        ..writeAsStringSync(
+            Installer.linuxScript(await deadPid(), tarball, dir.path, work.path));
+      await Process.run('sh', [script.path]);
+      for (var i = 0; i < 50 && !marker.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(marker.existsSync(), isTrue);
+      expect(File('${dir.path}/mine.txt').readAsStringSync(), 'kept');
+      expect(work.existsSync(), isFalse);
+    }, skip: Platform.isWindows ? 'needs sh' : false);
+
+
     test('Windows never deletes what sits beside the app', () {
-      final s = Installer.windowsScript(1, r'C:\t\a.zip', r'C:\Apps\Audier', r'C:\t');
+      final s = Installer.windowsScript(1);
       expect(s, contains('/E'));
       expect(s, isNot(contains('/MIR')));
     });

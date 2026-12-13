@@ -24,9 +24,9 @@ class Installer {
         return InstallOutcome.restarting;
       case InstallKind.windowsFolder:
         final script = File(p.join(work, 'update.cmd'))
-          ..writeAsStringSync(windowsScript(pid, update.path, p.dirname(exe), work)
-              .replaceAll('\n', '\r\n'));
-        await _detach('cmd', ['/c', script.path]);
+          ..writeAsStringSync(windowsScript(pid).replaceAll('\n', '\r\n'));
+        await _detach('cmd', ['/c', script.path],
+            environment: windowsEnvironment(update.path, p.dirname(exe), work));
         return InstallOutcome.restarting;
       case InstallKind.appImage:
         final target = Platform.environment['APPIMAGE']!;
@@ -56,8 +56,10 @@ class Installer {
     }
   }
 
-  static Future<void> _detach(String exe, List<String> args) =>
-      Process.start(exe, args, mode: ProcessStartMode.detached);
+  static Future<void> _detach(String exe, List<String> args,
+          {Map<String, String>? environment}) =>
+      Process.start(exe, args,
+          environment: environment, mode: ProcessStartMode.detached);
 
   /// Shell-quoted, for paths with spaces and quotes in them.
   static String _q(String s) => "'${s.replaceAll("'", r"'\''")}'";
@@ -66,15 +68,17 @@ class Installer {
 #!/bin/sh
 while kill -0 $pid 2>/dev/null; do sleep 0.5; done
 MNT=${_q(p.join(work, 'mnt'))}
-mkdir -p "\$MNT"
-hdiutil attach -nobrowse -readonly -mountpoint "\$MNT" ${_q(dmg)} || exit 1
-NEW=\$(find "\$MNT" -maxdepth 1 -name '*.app' | head -1)
 APP=${_q(app)}
-if [ -n "\$NEW" ]; then
-  rm -rf "\$APP.old" && mv "\$APP" "\$APP.old" &&
-  if ditto "\$NEW" "\$APP"; then rm -rf "\$APP.old"; else rm -rf "\$APP"; mv "\$APP.old" "\$APP"; fi
+mkdir -p "\$MNT"
+# A failed update still reopens the copy that was closed for it.
+if hdiutil attach -nobrowse -readonly -mountpoint "\$MNT" ${_q(dmg)}; then
+  NEW=\$(find "\$MNT" -maxdepth 1 -name '*.app' | head -1)
+  if [ -n "\$NEW" ]; then
+    rm -rf "\$APP.old" && mv "\$APP" "\$APP.old" &&
+    if ditto "\$NEW" "\$APP"; then rm -rf "\$APP.old"; else rm -rf "\$APP"; mv "\$APP.old" "\$APP"; fi
+  fi
+  hdiutil detach -quiet "\$MNT"
 fi
-hdiutil detach -quiet "\$MNT"
 open "\$APP"
 rm -rf ${_q(work)}
 ''';
@@ -82,22 +86,31 @@ rm -rf ${_q(work)}
   static String linuxScript(int pid, String tarball, String dir, String work) => '''
 #!/bin/sh
 while kill -0 $pid 2>/dev/null; do sleep 0.5; done
-cd ${_q(work)} && tar xzf ${_q(tarball)} || exit 1
-cp -rf audiobook-reader/. ${_q(dir)}/
+# A failed update still reopens the copy that was closed for it.
+cd ${_q(work)} && tar xzf ${_q(tarball)} && cp -rf audiobook-reader/. ${_q(dir)}/
 ${_q(p.join(dir, 'audiobook_reader'))} >/dev/null 2>&1 &
 rm -rf ${_q(work)}
 ''';
 
   /// Copies over the folder rather than mirroring it, so that whatever else a
   /// user keeps beside the app is never deleted.
-  static String windowsScript(int pid, String zip, String dir, String work) => '''
+  ///
+  /// The paths come from [windowsEnvironment], never the text: cmd reads a
+  /// script in the console's code page, so a name like `José` written into it
+  /// as UTF-8 is garbled, while a variable keeps it intact.
+  static String windowsScript(int pid) => '''
 @echo off
 :wait
 tasklist /FI "PID eq $pid" | find "$pid" >nul && (timeout /t 1 /nobreak >nul & goto wait)
-tar -xf "$zip" -C "$work" || exit /b 1
-for /d %%D in ("$work\\Audier-*-windows") do robocopy "%%D\\Audier" "$dir" /E /NFL /NDL /NJH /NJS /NP >nul
-start "" "$dir\\audiobook_reader.exe"
+tar -xf "%AUDIER_ZIP%" -C "%AUDIER_WORK%" || goto launch
+for /d %%D in ("%AUDIER_WORK%\\Audier-*-windows") do robocopy "%%D\\Audier" "%AUDIER_DIR%" /E /NFL /NDL /NJH /NJS /NP >nul
+:launch
+start "" "%AUDIER_DIR%\\audiobook_reader.exe"
 ''';
+
+  static Map<String, String> windowsEnvironment(
+          String zip, String dir, String work) =>
+      {'AUDIER_ZIP': zip, 'AUDIER_DIR': dir, 'AUDIER_WORK': work};
 }
 
 enum InstallOutcome { restarting, handedToSystem }
