@@ -7,6 +7,7 @@ import 'package:audiobook_reader/ui/reader/music_sheet.dart';
 import 'package:audiobook_reader/ui/reader/notes_sheet.dart';
 import 'package:audiobook_reader/ui/reader/pause_widgets.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
+import 'package:audiobook_reader/ui/study/study_screen.dart';
 import 'package:flutter/material.dart';
 
 /// Bookmarks, highlights, the sheets and the menu entries both readers offer.
@@ -196,7 +197,16 @@ mixin ReaderActions<T extends StatefulWidget> on ReaderPlayback<T> {
         menuItem(Icons.edit_note, 'Highlights and notes', openNotes,
             trailing: '${settings.annotationCount(book.id)}'),
         menuItem(Icons.bookmarks_outlined, 'All bookmarks', openBookmarks),
+        menuItem(Icons.style_outlined, 'Study this book', openStudy,
+            subtitle: 'Cards from its flashcards and highlights'),
       ];
+
+  void openStudy() => unawaited(Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => StudyScreen(bookId: book.id, bookTitle: book.title),
+        ),
+      ));
 
   PopupMenuEntry<VoidCallback> exportEntry() => menuItem(
       Icons.file_download_outlined,

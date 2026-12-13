@@ -15,6 +15,9 @@ import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/rag/passages.dart';
 import 'package:audiobook_reader/services/rag/reading_plan.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/study/deck_store.dart';
+import 'package:audiobook_reader/services/study/flashcard_parser.dart';
+import 'package:audiobook_reader/services/study/study_card.dart';
 import 'package:audiobook_reader/ui/assist/ai_setup.dart';
 import 'package:audiobook_reader/ui/assist/ai_tips.dart';
 import 'package:audiobook_reader/ui/assist/ask_panel.dart';
@@ -115,6 +118,11 @@ class _SummarySheetState extends State<SummarySheet> {
   /// What was sent for the answer on screen.
   ReadingPlan? _plan;
 
+  /// The mode and first page of the answer on screen: the chips can change
+  /// after it arrives, and the answer must still be read as what it is.
+  AiMode? _resultMode;
+  int _resultPage = 1;
+
   /// The chosen pages' text. Stops between pages when cancelled.
   Future<List<PageText>> _readPages(CancellationToken token) async {
     final first = min(_start, _end), last = max(_start, _end);
@@ -148,6 +156,8 @@ class _SummarySheetState extends State<SummarySheet> {
     _cancel = token;
     setState(() {
       _plan = null;
+      _resultMode = _mode;
+      _resultPage = min(_start, _end);
       _running = true;
       _error = null;
       _result = null;
@@ -225,6 +235,40 @@ class _SummarySheetState extends State<SummarySheet> {
         _stage = null;
       });
     }
+  }
+
+  /// Turns a flashcards answer into study cards, kept on this machine.
+  Future<void> _saveCards() async {
+    final pairs = FlashcardParser.parse(_result ?? '');
+    final messenger = ScaffoldMessenger.of(context);
+    if (pairs.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('No question and answer pairs found in this answer.')));
+      return;
+    }
+    final now = DateTime.now();
+    final deck = await DeckStore.load();
+    final added = await deck.addAll([
+      for (final (i, p) in pairs.indexed)
+        StudyCard.create(
+          front: p.front,
+          back: p.back,
+          bookId: widget.book.id,
+          bookTitle: widget.book.title,
+          page: _resultPage,
+          source: CardSource.flashcard,
+          now: now,
+          seq: i,
+        ),
+    ]);
+    final skipped = pairs.length - added;
+    messenger.showSnackBar(SnackBar(
+      content: Text(added == 0
+          ? 'These cards are already in your study cards.'
+          : 'Saved $added study card${added == 1 ? '' : 's'}'
+              '${skipped > 0 ? ', $skipped already saved' : ''}. '
+              'Study them from the library or the book menu.'),
+    ));
   }
 
   @override
@@ -421,6 +465,17 @@ class _SummarySheetState extends State<SummarySheet> {
             // because it is what makes a summary scannable. Showing the raw
             // asterisks threw that away.
             MarkdownText(_result!),
+            if (_resultMode == AiMode.flashcards && !_running) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _saveCards,
+                  icon: const Icon(Icons.style_outlined, size: 18),
+                  label: const Text('Save as study cards'),
+                ),
+              ),
+            ],
             if (_plan case final plan?) ...[
               const SizedBox(height: 12),
               ExpansionTile(
