@@ -12,6 +12,7 @@ import 'package:audiobook_reader/services/preferences/theme_controller.dart';
 import 'package:audiobook_reader/services/updates/updater.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/library/book_tile.dart';
+import 'package:audiobook_reader/ui/library/continue_listening.dart';
 import 'package:audiobook_reader/ui/library/library_tiles.dart';
 import 'package:audiobook_reader/ui/library/reading_stats.dart';
 import 'package:audiobook_reader/ui/reader/pdf_reader_screen.dart';
@@ -196,7 +197,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await _scan(path);
   }
 
-  void _open(Book book) {
+  void _open(Book book, {bool listen = false}) {
     widget.settings.markOpened(book.id);
     Navigator.push(
       context,
@@ -206,12 +207,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 book: book,
                 settings: widget.settings,
                 stats: widget.stats,
-                readNext: _readNext(book))
+                readNext: _readNext(book),
+                autoPlay: listen)
             : PdfReaderScreen(
                 book: book,
                 settings: widget.settings,
                 stats: widget.stats,
-                readNext: _readNext(book)),
+                readNext: _readNext(book),
+                autoPlay: listen),
       ),
       // Progress and bookmarks may have changed while reading.
     ).then((_) => mounted ? setState(() {}) : null);
@@ -534,11 +537,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final shelf = _atRoot && !_favouritesOnly ? _continueReading : const <Book>[];
 
     return [
+      if (shelf.isNotEmpty)
+        SliverToBoxAdapter(
+          child: ContinueListening(
+            book: shelf.first,
+            settings: widget.settings,
+            progress: _progressOf(shelf.first),
+            where: _whereIn(shelf.first),
+            onListen: () => _open(shelf.first, listen: true),
+            onOpen: () => _open(shelf.first),
+          ),
+        ),
       if (_atRoot && !_favouritesOnly)
         SliverToBoxAdapter(child: ReadingStats(stats: widget.stats)),
-      if (shelf.isNotEmpty) ...[
+      if (shelf.length > 1) ...[
         _sectionHeader('Continue reading'),
-        _shelfSliver(shelf),
+        _shelfSliver(shelf.skip(1).toList()),
       ],
       if (_atRoot && !_favouritesOnly && _suggestions.isNotEmpty) ...[
         _sectionHeader('Suggested for you'),
@@ -631,6 +645,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       ),
     );
+  }
+
+  double _progressOf(Book book) {
+    final page = widget.settings.lastPage(book.id) ?? 0;
+    final total = widget.settings.pageCount(book.id) ?? 0;
+    return total <= 0 ? 0 : (page / total).clamp(0.0, 1.0);
+  }
+
+  String? _whereIn(Book book) {
+    final page = widget.settings.lastPage(book.id);
+    final total = widget.settings.pageCount(book.id);
+    if (page == null) return null;
+    return total == null || total == 0 ? 'Page $page' : 'Page $page of $total';
   }
 
   String? _progressLabel(Book book) {

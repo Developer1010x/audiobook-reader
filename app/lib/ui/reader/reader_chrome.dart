@@ -1,5 +1,6 @@
 import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:flutter/material.dart';
 
 /// Behind a night-mode page, in both readers.
@@ -118,7 +119,12 @@ class ReaderTransport extends StatelessWidget {
         GestureDetector(
           onSecondaryTap: onOptions,
           onLongPress: onOptions,
-          child: IconButton.filledTonal(
+          child: IconButton.filled(
+            // Amber is the voice: this is the button that makes the book speak.
+            style: IconButton.styleFrom(
+              backgroundColor: Brand.voice,
+              foregroundColor: Brand.onVoice,
+            ),
             isSelected: paused,
             icon: tts.isPreparing && speaking
                 ? const SizedBox(

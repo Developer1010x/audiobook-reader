@@ -12,6 +12,7 @@ import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/assist/summary_sheet.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/reader/export_sheet.dart';
 import 'package:audiobook_reader/ui/reader/reader_actions.dart';
 import 'package:audiobook_reader/ui/reader/reader_chrome.dart';
@@ -31,12 +32,16 @@ class TextReaderScreen extends StatefulWidget {
   final SettingsService settings;
   final StatsService stats;
   final ReadNext? readNext;
+
+  /// Start reading aloud as soon as the book is open.
+  final bool autoPlay;
   const TextReaderScreen({
     super.key,
     required this.book,
     required this.settings,
     required this.stats,
     this.readNext,
+    this.autoPlay = false,
   });
 
   @override
@@ -194,6 +199,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       unawaited(widget.settings.markOpened(widget.book.id));
       _resolveType();
       _splitSentences();
+      if (widget.autoPlay) unawaited(togglePlay());
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -499,13 +505,17 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     final page = _currentPage;
     if (page == null) return const Center(child: Text('Empty document.'));
 
-    final base = TextStyle(
-      fontSize: _fontSize,
-      height: 1.65,
+    // Literata: a serif drawn for long reading on screens, so the book reads
+    // as a book and the controls around it do not.
+    final base = Brand.literata(
+      size: _fontSize,
+      height: 1.7,
       color: _night ? const Color(0xFFD8D8DC) : theme.colorScheme.onSurface,
     );
     final highlight = base.copyWith(
-      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.28),
+      // Amber is the voice: the spoken sentence is the one thing on the page
+      // in that colour.
+      backgroundColor: Brand.voice.withValues(alpha: 0.32),
     );
 
     return Scrollbar(

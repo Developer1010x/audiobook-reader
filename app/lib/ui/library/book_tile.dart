@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audiobook_reader/models/book.dart';
 import 'package:audiobook_reader/services/library/cover_service.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:flutter/material.dart';
 
 /// Cover art for a book, rendered from its first page and cached.
@@ -80,6 +81,17 @@ class BookCover extends StatelessWidget {
   }
 }
 
+/// The title size that fits its longest word on one line of a cover [width]
+/// wide, so a word is never broken in two ("Frankenst / ein").
+double coverTitleSize(String title, double width) {
+  final longest =
+      title.split(RegExp(r'\s+')).fold(0, (n, w) => w.length > n ? w.length : n);
+  // Literata Bold runs to about two thirds of an em per letter in capitals and
+  // wide lower case, and a word that only nearly fits is still broken.
+  final fits = (width * 0.8) / (longest * 0.7);
+  return fits < width * 0.14 ? fits : width * 0.14;
+}
+
 /// A generated cover for txt/md/epub: the title set on a colour derived from it,
 /// so the same book always looks the same and different books look different.
 class _TypographicCover extends StatelessWidget {
@@ -122,11 +134,11 @@ class _TypographicCover extends StatelessWidget {
               book.title,
               maxLines: width > 70 ? 4 : 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: Brand.literata(
                 color: ink,
-                fontWeight: FontWeight.w700,
-                fontSize: width * 0.14,
-                height: 1.15,
+                weight: 700,
+                size: coverTitleSize(book.title, width),
+                height: 1.12,
               ),
             ),
           ),

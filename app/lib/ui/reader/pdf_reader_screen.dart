@@ -15,6 +15,7 @@ import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
+import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/reader/export_sheet.dart';
 import 'package:audiobook_reader/ui/reader/pdf_panels.dart';
 import 'package:audiobook_reader/ui/reader/reader_actions.dart';
@@ -30,12 +31,16 @@ class PdfReaderScreen extends StatefulWidget {
   final SettingsService settings;
   final StatsService stats;
   final ReadNext? readNext;
+
+  /// Start reading aloud as soon as the book is open.
+  final bool autoPlay;
   const PdfReaderScreen({
     super.key,
     required this.book,
     required this.settings,
     required this.stats,
     this.readNext,
+    this.autoPlay = false,
   });
 
   @override
@@ -96,6 +101,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
   /// Where to reopen the book. Read once in initState, because the viewer needs
   /// it as an initial value rather than a live one.
   late final int _resumePage = widget.settings.lastPage(widget.book.id) ?? 1;
+
+  bool _autoPlayed = false;
 
   @override
   void initState() {
@@ -484,7 +491,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     if (active < 0 || active >= speech.segments.length) return;
 
     final paint = Paint()
-      ..color = Theme.of(context).colorScheme.primary.withValues(alpha: 0.28);
+      ..color = Brand.voice.withValues(alpha: 0.38);
 
     for (final rect in speech.rectsFor(speech.segments[active])) {
       canvas.drawRRect(
@@ -790,6 +797,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
           // Restore the reading position once the document is actually laid out.
           if (_resumePage > 1 && _resumePage <= document.pages.length) {
             unawaited(controller.goToPage(pageNumber: _resumePage));
+          }
+          // Once, and only after the page has settled, so it reads the page
+          // being shown.
+          if (widget.autoPlay && !_autoPlayed) {
+            _autoPlayed = true;
+            Future<void>.delayed(const Duration(milliseconds: 600), () {
+              if (mounted) unawaited(togglePlay());
+            });
           }
         },
         onPageChanged: _onPageChanged,
