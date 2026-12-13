@@ -127,6 +127,12 @@ class ThemeController extends ChangeNotifier {
               surfaceContainer: Color.lerp(ground, isDark ? Brand.indigo : Brand.night, isDark ? 0.14 : 0.05),
               surfaceContainerHigh: Color.lerp(ground, isDark ? Brand.indigo : Brand.night, isDark ? 0.19 : 0.07),
               surfaceContainerHighest: Color.lerp(ground, isDark ? Brand.indigo : Brand.night, isDark ? 0.25 : 0.10),
+              // The app sets secondary text in outline, and Material's light
+              // outline is under 4.5:1 on these surfaces. Half way to
+              // onSurfaceVariant clears AA on every container.
+              outline: isDark
+                  ? scheme.outline
+                  : Color.lerp(scheme.outline, scheme.onSurfaceVariant, 0.5),
             ),
       useMaterial3: true,
       // Book-like type for what a reader reads as headings; the controls keep
@@ -165,6 +171,51 @@ class ThemeController extends ChangeNotifier {
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
       ),
+      // Keyboard focus on cards, tiles and swatches: Material's default is a
+      // 12% grey wash that is hard to find on these grounds.
+      focusColor: scheme.primary.withValues(alpha: 0.24),
+      // Screens change without sliding or zooming when the system asks for
+      // reduced motion.
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        for (final e in const PageTransitionsTheme().builders.entries)
+          e.key: CalmPageTransitions(e.value),
+      }),
     );
   }
+}
+
+/// [inner], except that it cuts straight to the new page when
+/// [MediaQuery.disableAnimationsOf] is set.
+class CalmPageTransitions extends PageTransitionsBuilder {
+  const CalmPageTransitions(this.inner);
+
+  final PageTransitionsBuilder inner;
+
+  @override
+  Duration get transitionDuration => inner.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => inner.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition {
+    final delegated = inner.delegatedTransition;
+    if (delegated == null) return null;
+    return (context, animation, secondary, allowSnapshotting, child) =>
+        MediaQuery.disableAnimationsOf(context)
+            ? child
+            : delegated(context, animation, secondary, allowSnapshotting, child);
+  }
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      MediaQuery.disableAnimationsOf(context)
+          ? child
+          : inner.buildTransitions(route, context, animation, secondaryAnimation, child);
 }

@@ -189,6 +189,7 @@ class _ModelManagerSheetState extends State<ModelManagerSheet> {
                           ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline),
+                          tooltip: 'Delete ${m.name}',
                           onPressed: () => _delete(m.name),
                         ),
                       ],

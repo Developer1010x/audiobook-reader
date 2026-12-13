@@ -114,7 +114,10 @@ class _TypographicCover extends StatelessWidget {
     final base = HSLColor.fromAHSL(1, hue, 0.32, dark ? 0.28 : 0.72).toColor();
     final ink = HSLColor.fromAHSL(1, hue, 0.5, dark ? 0.88 : 0.2).toColor();
 
-    return Container(
+    // A picture of the title: the title itself is read out beside it, so a
+    // screen reader would otherwise say it twice.
+    return ExcludeSemantics(
+      child: Container(
       width: width,
       height: height,
       padding: EdgeInsets.all(width * 0.1),
@@ -152,6 +155,7 @@ class _TypographicCover extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -212,13 +216,18 @@ class BookPoster extends StatelessWidget {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(8)),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        backgroundColor: Colors.black.withValues(alpha: 0.35),
+                    // Its own node, or the whole tile reads as a progress bar.
+                    child: Semantics(
+                      container: true,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(8)),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                          semanticsLabel: 'Reading progress',
+                          backgroundColor: Colors.black.withValues(alpha: 0.35),
+                        ),
                       ),
                     ),
                   ),

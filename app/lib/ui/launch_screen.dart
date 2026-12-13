@@ -57,7 +57,9 @@ class _LaunchGateState extends State<LaunchGate>
         // Built underneath from the start, so the library has loaded by the
         // time it is revealed.
         widget.child,
-        AnimatedBuilder(
+        // Decoration: a screen reader goes straight to the library beneath.
+        ExcludeSemantics(
+          child: AnimatedBuilder(
           animation: _clock,
           builder: (context, _) {
             final leave = Curves.easeInCubic.transform(_phase(0.78, 1));
@@ -106,6 +108,7 @@ class _LaunchGateState extends State<LaunchGate>
               ),
             );
           },
+          ),
         ),
       ],
     );

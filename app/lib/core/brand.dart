@@ -14,6 +14,10 @@ class Brand {
   static const voice = Color(0xFFFFB547);
   static const voiceDeep = Color(0xFFFF8A3D);
 
+  /// Amber dark enough to draw with on the light ground (3:1 and more), for
+  /// listening progress on paper, where [voiceDeep] all but disappears.
+  static const voiceOnPaper = Color(0xFF9A4D00);
+
   /// What sits on amber: dark, because amber is a light colour.
   static const onVoice = Color(0xFF2A1600);
 

@@ -336,6 +336,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ? null
           : IconButton(
               icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back',
               onPressed: () => setState(() => _stack.removeLast()),
             ),
       title: Text(_atRoot ? 'Library' : _stack.last.name),
@@ -365,6 +366,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert),
+          tooltip: 'More options',
           onSelected: (value) {
             switch (value) {
               case 'rescan':
@@ -415,6 +417,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         if (_searching)
                           IconButton(
                             icon: const Icon(Icons.close),
+                            tooltip: 'Clear search',
                             // The field keeps its own text, so clearing only
                             // the query left the old words in the box.
                             onPressed: () {
@@ -580,12 +583,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _sectionHeader(String title) => SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Text(
-            title,
-            style: Theme.of(context)
-                .textTheme
-                .titleSmall
-                ?.copyWith(color: Theme.of(context).colorScheme.outline),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.outline),
+            ),
           ),
         ),
       );
@@ -734,36 +740,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _emptySliver(IconData icon, String title, String message,
           String? actionLabel, VoidCallback? onAction) =>
-      SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(
+      // Centred in the space left, and free to grow past it: under large text
+      // the message is taller than the window, and SliverFillRemaining measured
+      // it at full width and cut the button off.
+      SliverLayoutBuilder(
+        builder: (context, constraints) => SliverToBoxAdapter(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon,
-                      size: 44, color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 16),
-                  Text(title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: Theme.of(context).colorScheme.outline),
+            constraints:
+                BoxConstraints(minHeight: constraints.remainingPaintExtent),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon,
+                          size: 44, color: Theme.of(context).colorScheme.outline),
+                      const SizedBox(height: 16),
+                      Text(title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: Theme.of(context).colorScheme.outline),
+                      ),
+                      if (actionLabel != null) ...[
+                        const SizedBox(height: 20),
+                        FilledButton(onPressed: onAction, child: Text(actionLabel)),
+                      ],
+                    ],
                   ),
-                  if (actionLabel != null) ...[
-                    const SizedBox(height: 20),
-                    FilledButton(onPressed: onAction, child: Text(actionLabel)),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

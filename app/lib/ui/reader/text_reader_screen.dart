@@ -619,11 +619,13 @@ class _TextReaderScreenState extends State<TextReaderScreen>
           const VerticalDivider(indent: 14, endIndent: 14),
           IconButton(
             icon: const Icon(Icons.chevron_left),
+            tooltip: 'Previous page',
             onPressed: _page <= 1 ? null : () => _goToPage(_page - 1),
           ),
           Text('$_page / ${doc.pageCount}'),
           IconButton(
             icon: const Icon(Icons.chevron_right),
+            tooltip: 'Next page',
             onPressed: _page >= doc.pageCount ? null : () => _goToPage(_page + 1),
           ),
           const Spacer(),

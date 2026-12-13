@@ -294,7 +294,9 @@ class _SummarySheetState extends State<SummarySheet> {
 
           // What to do with the passage — the same pages serve very different
           // purposes, so this is the first choice, not a buried setting.
-          Text('What do you need?', style: theme.textTheme.labelLarge),
+          Semantics(
+              header: true,
+              child: Text('What do you need?', style: theme.textTheme.labelLarge)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -320,7 +322,9 @@ class _SummarySheetState extends State<SummarySheet> {
           ),
           const SizedBox(height: 18),
 
-          Text('How long?', style: theme.textTheme.labelLarge),
+          Semantics(
+              header: true,
+              child: Text('How long?', style: theme.textTheme.labelLarge)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -395,8 +399,11 @@ class _SummarySheetState extends State<SummarySheet> {
               color: theme.colorScheme.errorContainer,
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Text(_error!,
-                    style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(_error!,
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                ),
               ),
             ),
           ],
