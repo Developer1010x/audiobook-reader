@@ -255,6 +255,12 @@ class SettingsService {
   Future<void> setPauseRewind(PauseRewind value) =>
       _prefs.setString('pause_rewind', value.name);
 
+  /// Light each word as it is spoken, inside the sentence's highlight. On by
+  /// default; some readers find a highlight that moves every word distracting.
+  bool get wordHighlight => _prefs.getBool('word_highlight') ?? true;
+  Future<void> setWordHighlight(bool value) =>
+      _prefs.setBool('word_highlight', value);
+
   /// Pause while a highlight or note is being written, then carry on.
   bool get pauseForNotes => _prefs.getBool('pause_for_notes') ?? true;
   Future<void> setPauseForNotes(bool value) =>

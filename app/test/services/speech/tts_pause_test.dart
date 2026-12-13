@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audiobook_reader/services/speech/kokoro_tts.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,6 +69,51 @@ void main() {
       await progress(0);
       await progress(5);
       expect(seen, [1]);
+      await tts.stop();
+      tts.dispose();
+    });
+
+    test('follows the voice word by word, onto the words the page shows',
+        () async {
+      // The voice says "Doctor"; the page says "Dr", and that is what lights.
+      final tts = TtsService(preferNeural: false)
+        ..pronunciations = {'Dr': 'Doctor'};
+      final words = <SpokenWord>[];
+      tts.onWord = words.add;
+      const shown = ['Ask Dr Who.', 'Then go.'];
+      await tts.speakSegments(shown);
+      Future<void> progress(int start) => messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall('speak.onProgress', {
+            'text': 'Ask Doctor Who. Then go.',
+            'start': '$start',
+            'end': '${start + 2}',
+            'word': 'w',
+          })),
+          (_) {});
+      await progress(4); // "Doctor"
+      await progress(4); // repeated: no second call
+      await progress(11); // "Who"
+      await progress(21); // "go", in the second segment
+      expect([
+        for (final w in words) shown[w.segment].substring(w.start, w.end)
+      ], ['Dr', 'Who', 'go']);
+      expect(words.last.segment, 1);
+      await tts.stop();
+      tts.dispose();
+    });
+
+    test('no words when word highlighting is off', () async {
+      final tts = TtsService(preferNeural: false)..followWords = false;
+      final words = <SpokenWord>[];
+      tts.onWord = words.add;
+      await tts.speakSegments(['One two.']);
+      await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('speak.onProgress',
+              {'text': 'One two.', 'start': '4', 'end': '7', 'word': 'two'})),
+          (_) {});
+      expect(words, isEmpty);
       await tts.stop();
       tts.dispose();
     });

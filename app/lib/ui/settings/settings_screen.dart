@@ -482,6 +482,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: _editPronunciations,
           ),
+          SwitchListTile(
+            title: const Text('Highlight each word as it is spoken'),
+            subtitle: const Text(
+              'A stronger mark on the word inside the sentence. Turn off if '
+              'it distracts you; the sentence is still highlighted.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: widget.settings.wordHighlight,
+            onChanged: (v) async {
+              await widget.settings.setWordHighlight(v);
+              if (mounted) setState(() {});
+            },
+          ),
           const Divider(height: 32),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),

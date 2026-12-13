@@ -14,6 +14,7 @@ import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/reader/export_sheet.dart';
@@ -87,6 +88,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
   int? _speechPage;
   int? _activeSegment;
 
+  /// The word being spoken, by page segment, with its range inside that
+  /// segment's text. Kept out of setState: it changes several times a second
+  /// and only the page painting needs it, so the viewer alone is invalidated.
+  SpokenWord? _word;
+
+  /// Whether the TTS run maps onto this page's sentences. The plain-text
+  /// fallbacks (OCR, pages with no sentence map) speak chunks that do not, and
+  /// a word painted from them would land on the wrong line.
+  bool _wordsMapped = false;
+
   /// The page whose sentences the reader currently wants. A load that finishes
   /// after this has moved on is dropped rather than installed.
   int? _speechWanted;
@@ -115,8 +126,15 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
       // Before the setState, and only when non-null: stop() clears the
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
+      _word = null;
       setState(() => _activeSegment = active);
       if (active != null && _autoScroll) _scrollToSegment(active);
+    };
+    _tts.followWords = widget.settings.wordHighlight;
+    _tts.onWord = (word) {
+      if (!mounted || !_wordsMapped) return;
+      _word = SpokenWord(_segmentOffset + word.segment, word.start, word.end);
+      if (_controller.isReady) _controller.invalidate();
     };
     initPlayback();
     _resolveType();
@@ -348,6 +366,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     sleep.clearExpiry();
     await _tts.stop();
     _segmentOffset = from;
+    _wordsMapped = true;
     noteSpeechStart(page, from);
     setState(() => _activeSegment = from);
     final segments =
@@ -408,6 +427,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
         return;
       }
       _segmentOffset = 0;
+      _wordsMapped = false;
       noteSpeechStart(page, 0);
       await _tts.speak(text);
     } catch (e) {
@@ -493,18 +513,40 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     final paint = Paint()
       ..color = Brand.voice.withValues(alpha: 0.38);
 
-    for (final rect in speech.rectsFor(speech.segments[active])) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          rect
-              .toRect(page: page, scaledPageSize: pageRect.size)
-              .translate(pageRect.left, pageRect.top)
-              .inflate(1.5),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
+    void fill(Segment span, Paint paint) {
+      for (final rect in speech.rectsFor(span)) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            rect
+                .toRect(page: page, scaledPageSize: pageRect.size)
+                .translate(pageRect.left, pageRect.top)
+                .inflate(1.5),
+            const Radius.circular(2),
+          ),
+          paint,
+        );
+      }
     }
+
+    final segment = speech.segments[active];
+    fill(segment, paint);
+
+    // The word, from the same character boxes: the page's text layer places
+    // every glyph, so a word is just a shorter run of them.
+    final word = _word;
+    if (word == null || word.segment != active) return;
+    fill(
+      Segment(
+        start: segment.start + word.start,
+        end: segment.start + word.end,
+        text: '',
+      ),
+      // Multiplied rather than laid over: full amber paper, but the ink under
+      // it stays black and readable.
+      Paint()
+        ..color = Brand.voice
+        ..blendMode = BlendMode.multiply,
+    );
   }
 
   /// Highlight the sentence currently spoken (or the first on the page), since
@@ -573,6 +615,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     // No sentence map for this page, so onSegment will report chunk indices;
     // zero the offset rather than add them to a stale sentence position.
     _segmentOffset = 0;
+    _wordsMapped = false;
     noteSpeechStart(next, 0);
     await _tts.speak(text);
   }

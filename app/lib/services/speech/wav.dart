@@ -43,3 +43,32 @@ Uint8List? wavAfter(Uint8List bytes, Duration from) {
   }
   return null;
 }
+
+/// Duration of a PCM WAV, read from its header. Null if it is not one.
+///
+/// Walks the RIFF chunks rather than assuming a 44-byte header: writers
+/// are free to put a LIST chunk before `data`.
+Duration? wavDuration(Uint8List bytes) {
+  if (bytes.length < 12) return null;
+  final data = ByteData.sublistView(bytes);
+  String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
+  if (tag(0) != 'RIFF' || tag(8) != 'WAVE') return null;
+  int? byteRate;
+  var at = 12;
+  while (at + 8 <= bytes.length) {
+    final id = tag(at);
+    final size = data.getUint32(at + 4, Endian.little);
+    if (id == 'fmt ' && at + 20 <= bytes.length) {
+      byteRate = data.getUint32(at + 16, Endian.little);
+    } else if (id == 'data') {
+      if (byteRate == null || byteRate == 0) return null;
+      // A streaming writer may leave the size as 0 or 0xFFFFFFFF; trust the
+      // bytes actually present instead.
+      final available = bytes.length - (at + 8);
+      final length = (size == 0 || size > available) ? available : size;
+      return Duration(microseconds: length * 1000000 ~/ byteRate);
+    }
+    at += 8 + size + (size.isOdd ? 1 : 0);
+  }
+  return null;
+}

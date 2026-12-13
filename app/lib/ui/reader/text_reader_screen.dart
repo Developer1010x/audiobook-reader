@@ -10,6 +10,7 @@ import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/assist/summary_sheet.dart';
 import 'package:audiobook_reader/ui/brand.dart';
@@ -18,6 +19,7 @@ import 'package:audiobook_reader/ui/reader/reader_actions.dart';
 import 'package:audiobook_reader/ui/reader/reader_chrome.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
 import 'package:audiobook_reader/ui/reader/reader_shortcuts.dart';
+import 'package:audiobook_reader/ui/reader/spoken_word.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -61,6 +63,11 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   int _page = 1;
   int? _activeSentence;
   int _sentenceOffset = 0;
+
+  /// The word being spoken, its segment already turned into a sentence index.
+  /// A notifier rather than state: it changes several times a second, and
+  /// only the page text needs to hear about it, not the whole screen.
+  final _word = ValueNotifier<SpokenWord?>(null);
   double _fontSize = 17;
   late bool _night = widget.settings.nightMode;
 
@@ -86,8 +93,15 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       // Before the setState, and only when non-null: stop() clears the
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
+      _word.value = null;
       setState(() => _activeSentence = active);
       if (active != null && _autoScroll) _scrollTo(active);
+    };
+    _tts.followWords = widget.settings.wordHighlight;
+    _tts.onWord = (word) {
+      if (!mounted) return;
+      _word.value =
+          SpokenWord(_sentenceOffset + word.segment, word.start, word.end);
     };
     _tts.onPageFinished = _autoAdvance;
     initPlayback();
@@ -254,6 +268,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       ..addEntries([
         for (var i = 0; i < sentences.length; i++) MapEntry(i, GlobalKey()),
       ]);
+    _word.value = null;
     setState(() {
       _sentences = sentences;
       _activeSentence = null;
@@ -373,6 +388,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     _tts.dispose();
     _music.dispose();
     _scroll.dispose();
+    _word.dispose();
     for (final sentence in _sentences) {
       sentence.recognizer.dispose();
     }
@@ -517,6 +533,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       // in that colour.
       backgroundColor: Brand.voice.withValues(alpha: 0.32),
     );
+    final wordStyle = spokenWordStyle(highlight);
 
     return Scrollbar(
       controller: _scroll,
@@ -527,43 +544,57 @@ class _TextReaderScreenState extends State<TextReaderScreen>
           child: ConstrainedBox(
             // A comfortable measure — long lines are hard to track by eye.
             constraints: const BoxConstraints(maxWidth: 720),
-            child: SelectableText.rich(
-              contextMenuBuilder: (context, editable) {
-                final value = editable.textEditingValue;
-                final selected = value.selection.textInside(value.text);
-                return AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: editable.contextMenuAnchors,
-                  buttonItems: [
-                    ...editable.contextMenuButtonItems,
-                    ContextMenuButtonItem(
-                      label: 'Highlight',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        annotate(selected);
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: 'Read from here',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        _speakFromOffset(value.selection.start);
-                      },
-                    ),
-                  ],
-                );
-              },
-              TextSpan(
-                children: [
-                  for (var i = 0; i < _sentences.length; i++)
-                    TextSpan(
-                      text: _sentences[i].text,
-                      style: i == _activeSentence ? highlight : base,
-                      // Tap a sentence to start reading from exactly there.
-                      recognizer: _sentences[i].recognizer,
-                    ),
-                ],
+            // Only the text listens to the word; everything around it stays
+            // put while the highlight walks along the sentence.
+            child: ValueListenableBuilder<SpokenWord?>(
+              valueListenable: _word,
+              builder: (context, word, _) => SelectableText.rich(
+                  contextMenuBuilder: (context, editable) {
+                    final value = editable.textEditingValue;
+                    final selected = value.selection.textInside(value.text);
+                    return AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: editable.contextMenuAnchors,
+                      buttonItems: [
+                        ...editable.contextMenuButtonItems,
+                        ContextMenuButtonItem(
+                          label: 'Highlight',
+                          onPressed: () {
+                            ContextMenuController.removeAny();
+                            annotate(selected);
+                          },
+                        ),
+                        ContextMenuButtonItem(
+                          label: 'Read from here',
+                          onPressed: () {
+                            ContextMenuController.removeAny();
+                            _speakFromOffset(value.selection.start);
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                  TextSpan(
+                    children: [
+                      for (var i = 0; i < _sentences.length; i++)
+                        if (i == _activeSentence && _tts.followWords)
+                          spokenSentenceSpan(
+                            _sentences[i].text,
+                            sentence: highlight,
+                            word: wordStyle,
+                            wordStart: word?.segment == i ? word?.start : null,
+                            // Tap a sentence to start reading from there.
+                            recognizer: _sentences[i].recognizer,
+                          )
+                        else
+                          TextSpan(
+                            text: _sentences[i].text,
+                            style: i == _activeSentence ? highlight : base,
+                            recognizer: _sentences[i].recognizer,
+                          ),
+                    ],
+                  ),
+                  style: base,
               ),
-              style: base,
             ),
           ),
         ),
