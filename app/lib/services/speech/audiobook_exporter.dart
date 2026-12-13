@@ -7,6 +7,7 @@ import 'package:audiobook_reader/core/runtime_env.dart';
 import 'package:audiobook_reader/services/document/chapter_index.dart';
 import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/wav.dart' as wav_format;
 import 'package:path/path.dart' as p;
 
 /// One chapter of an export: a title and an inclusive page range.
@@ -90,33 +91,7 @@ class AudiobookExporter {
   }
 
   /// Duration of a PCM WAV, read from its header. Null if it is not one.
-  ///
-  /// Walks the RIFF chunks rather than assuming a 44-byte header: writers
-  /// are free to put a LIST chunk before `data`.
-  static Duration? wavDuration(Uint8List bytes) {
-    if (bytes.length < 12) return null;
-    final data = ByteData.sublistView(bytes);
-    String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
-    if (tag(0) != 'RIFF' || tag(8) != 'WAVE') return null;
-    int? byteRate;
-    var at = 12;
-    while (at + 8 <= bytes.length) {
-      final id = tag(at);
-      final size = data.getUint32(at + 4, Endian.little);
-      if (id == 'fmt ' && at + 20 <= bytes.length) {
-        byteRate = data.getUint32(at + 16, Endian.little);
-      } else if (id == 'data') {
-        if (byteRate == null || byteRate == 0) return null;
-        // A streaming writer may leave the size as 0 or 0xFFFFFFFF; trust the
-        // bytes actually present instead.
-        final available = bytes.length - (at + 8);
-        final length = (size == 0 || size > available) ? available : size;
-        return Duration(microseconds: length * 1000000 ~/ byteRate);
-      }
-      at += 8 + size + (size.isOdd ? 1 : 0);
-    }
-    return null;
-  }
+  static Duration? wavDuration(Uint8List bytes) => wav_format.wavDuration(bytes);
 
   /// FFMETADATA1 text: book title plus one CHAPTER block per chapter, in
   /// milliseconds. `=`, `;`, `#`, `\` and newlines must be escaped.

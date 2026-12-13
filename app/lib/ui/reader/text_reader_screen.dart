@@ -14,6 +14,7 @@ import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/assist/summary_sheet.dart';
 import 'package:audiobook_reader/ui/brand.dart';
@@ -74,6 +75,11 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   int _page = 1;
   int? _activeSentence;
   int _sentenceOffset = 0;
+
+  /// The word being spoken, its segment already turned into a sentence index.
+  /// A notifier rather than state: it changes several times a second, and
+  /// only the page text needs to hear about it, not the whole screen.
+  final _word = ValueNotifier<SpokenWord?>(null);
   double _fontSize = 17;
   late bool _night = widget.settings.nightMode;
   late double _width = widget.settings.readerWidth;
@@ -117,8 +123,15 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       // Before the setState, and only when non-null: stop() clears the
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
+      _word.value = null;
       setState(() => _activeSentence = active);
       if (active != null && _autoScroll) _scrollTo(active);
+    };
+    _tts.followWords = widget.settings.wordHighlight;
+    _tts.onWord = (word) {
+      if (!mounted) return;
+      _word.value =
+          SpokenWord(_sentenceOffset + word.segment, word.start, word.end);
     };
     _tts.onPageFinished = _autoAdvance;
     initPlayback();
@@ -293,6 +306,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
         for (var i = 0; i < view.blocks.length; i++)
           if (view.blocks[i].paintable) MapEntry(i, GlobalKey()),
       ]);
+    _word.value = null;
     setState(() {
       _view = view;
       _recognizers = [
@@ -367,8 +381,9 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     noteSpeechStart(_page, index);
     setState(() => _activeSentence = index);
     await _tts.speakSegments(
-      // A bullet is layout, not a word; some voices say it aloud.
-      _sentences.sublist(index).map((s) => s.text.replaceAll('•', '')).toList(),
+      // A bullet is layout, not a word; some voices say it aloud. Blanked
+      // rather than cut, so a spoken word's offsets still fall on the page.
+      _sentences.sublist(index).map((s) => s.text.replaceAll('•', ' ')).toList(),
     );
   }
 
@@ -430,6 +445,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     _tts.dispose();
     _music.dispose();
     _scroll.dispose();
+    _word.dispose();
     for (final recognizer in _recognizers) {
       recognizer.dispose();
     }
@@ -603,6 +619,9 @@ class _TextReaderScreenState extends State<TextReaderScreen>
                 recognizers: _recognizers,
                 blockKeys: _blockKeys,
                 activeSentence: _activeSentence,
+                // Only the paragraph being spoken listens to the word, so the
+                // word walking along the sentence repaints just that.
+                word: _tts.followWords ? _word : null,
                 highlights: _highlights(theme),
               ),
             )),

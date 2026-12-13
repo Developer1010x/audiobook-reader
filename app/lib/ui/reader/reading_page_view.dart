@@ -1,6 +1,9 @@
 import 'package:audiobook_reader/services/document/reading_page.dart';
+import 'package:audiobook_reader/services/speech/word_timing.dart';
 import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/diagrams/mermaid_view.dart';
+import 'package:audiobook_reader/ui/reader/spoken_word.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -23,6 +26,13 @@ class PaintedRange {
 /// style begins or ends, so those three can overlap freely. Highlights are a
 /// background tint; when the voice reaches a highlighted sentence its amber is
 /// blended over the highlight rather than replacing it.
+///
+/// The voice moves several times a second, so it is followed through
+/// listenables rather than by rebuilding the page: each paragraph listens for
+/// itself and rebuilds only when the spoken sentence enters, leaves or moves
+/// within it. Inside the spoken sentence the text is always cut at every
+/// word, lit or not, so the word walking along it is a style change alone —
+/// a repaint, never a new layout.
 class ReadingPageView extends StatelessWidget {
   const ReadingPageView({
     super.key,
@@ -31,6 +41,8 @@ class ReadingPageView extends StatelessWidget {
     required this.recognizers,
     required this.blockKeys,
     this.activeSentence,
+    this.active,
+    this.word,
     this.highlights = const [],
   });
 
@@ -45,7 +57,17 @@ class ReadingPageView extends StatelessWidget {
   /// One per paintable block, so the caller can find a sentence on screen.
   final Map<int, GlobalKey> blockKeys;
 
+  /// The spoken sentence, for a page drawn once with it fixed.
   final int? activeSentence;
+
+  /// The spoken sentence as it moves; takes the place of [activeSentence].
+  final ValueListenable<int?>? active;
+
+  /// The word being spoken, by sentence index and range in that sentence's
+  /// text. Null when words are not followed: the sentence is then not cut
+  /// into words at all.
+  final ValueListenable<SpokenWord?>? word;
+
   final List<PaintedRange> highlights;
 
   static double headingScale(int level) => switch (level) {
@@ -164,15 +186,39 @@ class ReadingPageView extends StatelessWidget {
     }
   }
 
-  Widget _text(BuildContext context, int index, ReadingBlock block, TextStyle base) => Text.rich(
-        TextSpan(children: spansFor(context, block, base)),
+  Widget _text(BuildContext context, int index, ReadingBlock block, TextStyle base) => _BlockText(
         key: blockKeys[index],
+        view: this,
+        block: block,
         style: base,
       );
 
+  /// Which of [page]'s sentences fall in [block].
+  (int, int) _sentenceRange(ReadingBlock block) {
+    var first = -1, last = -1;
+    for (final (i, s) in page.sentences.indexed) {
+      if (s.start < block.end && s.end > block.start) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    }
+    return (first, last);
+  }
+
   /// The block's text cut into spans at every boundary that changes how a
   /// stretch looks or what a tap on it does.
-  List<InlineSpan> spansFor(BuildContext context, ReadingBlock block, TextStyle base) {
+  ///
+  /// [active] and [word] override the view's own, for a block drawing the
+  /// voice's position as it is right now.
+  List<InlineSpan> spansFor(
+    BuildContext context,
+    ReadingBlock block,
+    TextStyle base, {
+    int? active,
+    SpokenWord? word,
+  }) {
+    final activeSentence = active ?? this.active?.value ?? this.activeSentence;
+    word ??= this.word?.value;
     final scheme = Theme.of(context).colorScheme;
     final length = block.text.length;
     final local = <({int start, int end, int sentence})>[
@@ -196,6 +242,17 @@ class ReadingPageView extends StatelessWidget {
     for (final m in marks) {
       cuts..add(m.start.clamp(0, length))..add(m.end.clamp(0, length));
     }
+    // Every word of the spoken sentence, whichever is lit, so the tree keeps
+    // its shape as the word moves.
+    final spokenHere = local.where((s) => s.sentence == activeSentence).firstOrNull;
+    if (spokenHere != null && this.word != null) {
+      for (final (a, b) in WordTiming.words(page.sentences[spokenHere.sentence].text)) {
+        cuts..add((spokenHere.start + a).clamp(0, length))..add((spokenHere.start + b).clamp(0, length));
+      }
+    }
+    final lit = spokenHere != null && word != null && word.segment == spokenHere.sentence
+        ? (start: spokenHere.start + word.start, end: spokenHere.start + word.end)
+        : null;
     final points = cuts.toList()..sort();
 
     final spans = <InlineSpan>[];
@@ -228,6 +285,8 @@ class ReadingPageView extends StatelessWidget {
           decorationStyle: TextDecorationStyle.dotted,
         );
       }
+      // The word being heard: solid amber inside the sentence's softer amber.
+      if (spoken && lit != null && lit.start <= a && lit.end >= b) piece = spokenWordStyle(piece);
 
       spans.add(TextSpan(
         text: block.text.substring(a, b),
@@ -266,5 +325,91 @@ class ReadingPageView extends StatelessWidget {
       );
     }
     return s;
+  }
+}
+
+/// One paragraph of the page, following the voice by itself.
+///
+/// It rebuilds only when what it shows of the voice changes: the spoken
+/// sentence arriving in it or leaving it, or the word moving within it. The
+/// rest of the page, and the screen around it, never hear about either.
+class _BlockText extends StatefulWidget {
+  const _BlockText({super.key, required this.view, required this.block, required this.style});
+
+  final ReadingPageView view;
+  final ReadingBlock block;
+  final TextStyle style;
+
+  @override
+  State<_BlockText> createState() => _BlockTextState();
+}
+
+class _BlockTextState extends State<_BlockText> {
+  /// This block's sentences, first and last index; (-1, -1) for none.
+  late (int, int) _range;
+
+  /// What was last drawn: the spoken sentence if it is in this block, and the
+  /// word if it is in that sentence.
+  int? _shownActive;
+  SpokenWord? _shownWord;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(_BlockText old) {
+    super.didUpdateWidget(old);
+    if (old.view.active != widget.view.active || old.view.word != widget.view.word) {
+      old.view.active?.removeListener(_changed);
+      old.view.word?.removeListener(_changed);
+      _subscribe();
+    } else {
+      _range = widget.view._sentenceRange(widget.block);
+    }
+  }
+
+  void _subscribe() {
+    _range = widget.view._sentenceRange(widget.block);
+    widget.view.active?.addListener(_changed);
+    widget.view.word?.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.view.active?.removeListener(_changed);
+    widget.view.word?.removeListener(_changed);
+    super.dispose();
+  }
+
+  int? get _active {
+    final view = widget.view;
+    final active = view.active?.value ?? view.activeSentence;
+    return active != null && active >= _range.$1 && active <= _range.$2 ? active : null;
+  }
+
+  SpokenWord? _wordIn(int? active) {
+    final word = widget.view.word?.value;
+    return active != null && word?.segment == active ? word : null;
+  }
+
+  void _changed() {
+    final active = _active;
+    if (active == _shownActive && _wordIn(active) == _shownWord) return;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _shownActive = _active;
+    final word = _shownWord = _wordIn(active);
+    return Text.rich(
+      TextSpan(
+        children: widget.view.spansFor(context, widget.block, widget.style, active: active ?? -1, word: word),
+      ),
+      style: widget.style,
+    );
   }
 }
