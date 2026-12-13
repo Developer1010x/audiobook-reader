@@ -1,3 +1,5 @@
+import 'package:audiobook_reader/services/diagrams/mermaid_fences.dart';
+import 'package:audiobook_reader/ui/diagrams/mermaid_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
@@ -9,8 +11,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 /// asterisks was throwing that away and making the output harder to read than
 /// plain prose would have been.
 ///
-/// Also used for `.md` books, so a README reads as a document rather than as
-/// source.
+/// ```mermaid blocks are drawn as flowcharts by [MermaidView].
 class MarkdownText extends StatelessWidget {
   const MarkdownText(
     this.data, {
@@ -32,6 +33,23 @@ class MarkdownText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ```mermaid blocks are drawn as diagrams; the Markdown around them is
+    // rendered as usual. Split only when there is a diagram, so ordinary
+    // answers stay one MarkdownBody (one selection, one list numbering).
+    final parts = MermaidFences.split(data);
+    if (!parts.any((p) => p.isDiagram)) return _markdown(context, data);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, part) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: 10),
+          part.isDiagram ? MermaidView(source: part.text) : _markdown(context, part.text),
+        ],
+      ],
+    );
+  }
+
+  Widget _markdown(BuildContext context, String data) {
     return MarkdownBody(
       data: data,
       selectable: selectable,

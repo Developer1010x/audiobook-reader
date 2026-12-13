@@ -1,27 +1,33 @@
 import 'dart:async';
 
+import 'package:audiobook_reader/models/annotation.dart';
 import 'package:audiobook_reader/models/book.dart';
 import 'package:audiobook_reader/services/document/chapter_index.dart';
 import 'package:audiobook_reader/services/document/language_detector.dart';
+import 'package:audiobook_reader/services/document/reading_page.dart';
 import 'package:audiobook_reader/services/document/text_document.dart';
 import 'package:audiobook_reader/services/library/classifier.dart';
 import 'package:audiobook_reader/services/playback/media_player_service.dart';
 import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
+import 'package:audiobook_reader/services/preferences/theme_controller.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/assist/summary_sheet.dart';
 import 'package:audiobook_reader/ui/brand.dart';
 import 'package:audiobook_reader/ui/reader/export_sheet.dart';
+import 'package:audiobook_reader/ui/reader/notes_sheet.dart';
 import 'package:audiobook_reader/ui/reader/reader_actions.dart';
 import 'package:audiobook_reader/ui/reader/reader_chrome.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
 import 'package:audiobook_reader/ui/reader/reader_shortcuts.dart';
+import 'package:audiobook_reader/ui/reader/reading_page_view.dart';
 import 'package:audiobook_reader/ui/reader/slide_view.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// Reader for `.txt`, `.md`, `.epub` and office files; slides from `.pptx`
 /// and `.odp` are laid out as slides.
@@ -30,6 +36,10 @@ import 'package:flutter/material.dart';
 /// to render — the text is laid out by Flutter. That makes follow-along
 /// highlighting *easier* than in the PDF: each sentence is a TextSpan, so the
 /// spoken one can simply be styled, and tapping one starts reading there.
+///
+/// Markdown is rendered rather than shown as source, through the same
+/// [ReadingPage] blocks as plain text, so headings and lists keep sentence
+/// highlighting and tap-to-read.
 class TextReaderScreen extends StatefulWidget {
   final Book book;
   final SettingsService settings;
@@ -66,6 +76,12 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   int _sentenceOffset = 0;
   double _fontSize = 17;
   late bool _night = widget.settings.nightMode;
+  late double _width = widget.settings.readerWidth;
+  late double _lineHeight = widget.settings.readerLineHeight;
+
+  /// What the reader last selected, for the Highlight and Read from here
+  /// menu entries.
+  String _selected = '';
 
   /// Speaker notes shown under each slide. Off by default: the slide is what
   /// the audience sees, and the notes are a click away.
@@ -74,10 +90,18 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   /// First pages of the book's sections, for the "end of chapter" sleep ending.
   ChapterIndex _chapters = ChapterIndex.empty;
 
-  List<_Sentence> _sentences = const [];
+  /// The current page as rendered blocks and the sentences read aloud.
+  ReadingPage _view = ReadingPage.plain('');
 
-  /// One key per sentence, so the spoken one can be scrolled into view.
-  final Map<int, GlobalKey> _anchors = {};
+  /// One per sentence of [_view]; owned here and disposed on every re-split,
+  /// since a recognizer leaked per page turn would accumulate.
+  List<TapGestureRecognizer> _recognizers = const [];
+
+  /// One per paintable block, so the spoken sentence can be found on screen
+  /// and scrolled into view.
+  final Map<int, GlobalKey> _blockKeys = {};
+
+  List<ReadingSentence> get _sentences => _view.sentences;
 
   /// Auto-scroll can be turned off — it fights the user if they are reading
   /// ahead of the voice.
@@ -248,37 +272,33 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       .map((p) => p.text)
       .join('\n');
 
+  bool get _isMarkdown => widget.book.ext == 'md';
+
+  /// The page as blocks: Markdown rendered, a slide as title and lines, and
+  /// everything else as plain paragraphs.
+  ReadingPage _layOut(TextPage? page) {
+    final text = page?.text ?? '';
+    if (_doc?.isSlides ?? false) return ReadingPage.slide(text, title: page?.title);
+    return _isMarkdown ? ReadingPage.markdown(text) : ReadingPage.plain(text);
+  }
+
   void _splitSentences() {
-    final text = _currentPage?.text ?? '';
-    // Slide lines rarely end in a full stop, so on a slide a line break ends a
-    // sentence too — otherwise the title and every bullet would be read, and
-    // highlighted, as one breathless run.
-    final pattern = _doc?.isSlides ?? false
-        ? RegExp(r'[^.!?\n]*[.!?]+[ \t"”)\]]*\n*|[^.!?\n]+\n*')
-        : RegExp(r'[^.!?]*[.!?]+[\s"”)\]]*|[^.!?]+$');
-    final matches = pattern.allMatches(text);
-    final sentences = <_Sentence>[];
-    for (final match in matches) {
-      final raw = match.group(0) ?? '';
-      if (raw.trim().isEmpty) continue;
-      final index = sentences.length;
-      sentences.add(_Sentence(
-        start: match.start,
-        end: match.end,
-        text: raw,
-        recognizer: TapGestureRecognizer()..onTap = () => _speakFrom(index),
-      ));
+    final view = _layOut(_currentPage);
+    for (final old in _recognizers) {
+      old.dispose();
     }
-    for (final old in _sentences) {
-      old.recognizer.dispose();
-    }
-    _anchors
+    _blockKeys
       ..clear()
       ..addEntries([
-        for (var i = 0; i < sentences.length; i++) MapEntry(i, GlobalKey()),
+        for (var i = 0; i < view.blocks.length; i++)
+          if (view.blocks[i].paintable) MapEntry(i, GlobalKey()),
       ]);
     setState(() {
-      _sentences = sentences;
+      _view = view;
+      _recognizers = [
+        for (var i = 0; i < view.sentences.length; i++)
+          TapGestureRecognizer()..onTap = () => _speakFrom(i),
+      ];
       _activeSentence = null;
     });
   }
@@ -286,24 +306,36 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   /// Bring the spoken sentence into view, keeping it about a third down the
   /// viewport rather than jammed against the top edge — that is where the eye
   /// naturally sits when following along.
+  ///
+  /// A sentence is a stretch of a paragraph, not a widget, so it is found
+  /// through its paragraph's layout: the caret position of its first
+  /// character, revealed within the scroll view.
   void _scrollTo(int index) {
     // Car Mode covers the text, so this would be a 420 ms animation per
     // sentence with nothing on screen to show for it.
-    if (inCarMode) return;
-    final key = _anchors[index];
-    final ctx = key?.currentContext;
-    if (ctx == null) return;
-    Scrollable.ensureVisible(
-      ctx,
-      alignment: 0.35,
-      // One 420 ms slide per sentence is the most repetitive motion in the app;
-      // a reader who has asked the system to stop animating gets the same
-      // position without the travel.
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-    );
+    if (inCarMode || index < 0 || index >= _sentences.length || !_scroll.hasClients) return;
+    final sentence = _sentences[index];
+    final paragraph = _blockKeys[sentence.block]?.currentContext?.findRenderObject();
+    if (paragraph is! RenderParagraph || !paragraph.hasSize) return;
+    final local = sentence.start - _view.blocks[sentence.block].start;
+    final position = TextPosition(offset: local);
+    final caret = paragraph.getOffsetForCaret(position, Rect.zero);
+    final line = paragraph.getFullHeightForCaret(position);
+    final viewport = RenderAbstractViewport.maybeOf(paragraph);
+    if (viewport == null) return;
+    final target = viewport
+        .getOffsetToReveal(paragraph, 0.35, rect: Rect.fromLTWH(caret.dx, caret.dy, 1, line))
+        .offset
+        .clamp(_scroll.position.minScrollExtent, _scroll.position.maxScrollExtent);
+    // One 420 ms slide per sentence is the most repetitive motion in the app;
+    // a reader who has asked the system to stop animating gets the same
+    // position without the travel.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(target);
+    } else {
+      unawaited(_scroll.animateTo(target,
+          duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic));
+    }
   }
 
   TextPage? get _currentPage {
@@ -340,14 +372,11 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     );
   }
 
-  /// Start reading at the sentence containing [offset] in the page text.
-  Future<void> _speakFromOffset(int offset) async {
-    for (var i = 0; i < _sentences.length; i++) {
-      if (offset < _sentences[i].end) {
-        await _speakFrom(i);
-        return;
-      }
-    }
+  /// Start reading at the sentence holding the selection.
+  Future<void> _speakFromSelection(String selected) async {
+    final at = _view.locate(selected);
+    final index = at == null ? null : _view.sentenceAt(at.$1);
+    if (index != null) await _speakFrom(index);
   }
 
   @override
@@ -401,8 +430,8 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     _tts.dispose();
     _music.dispose();
     _scroll.dispose();
-    for (final sentence in _sentences) {
-      sentence.recognizer.dispose();
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
     }
     super.dispose();
   }
@@ -484,19 +513,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
             widget.settings.setNightMode(_night);
           },
         ),
-        PopupMenuButton<double>(
-          icon: const Icon(Icons.format_size),
-          tooltip: 'Text size',
-          onSelected: (v) => setState(() => _fontSize = v),
-          itemBuilder: (context) => [
-            for (final size in [14.0, 17.0, 20.0, 24.0, 28.0])
-              CheckedPopupMenuItem(
-                value: size,
-                checked: size == _fontSize,
-                child: Text('${size.round()} pt'),
-              ),
-          ],
-        ),
+        _textMenu(),
         readerMenu(() => [
               ...listeningEntries(),
               ...notesEntries(),
@@ -539,94 +556,132 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     // as a book and the controls around it do not.
     final base = Brand.literata(
       size: _fontSize,
-      height: 1.7,
+      height: _lineHeight,
       color: _night ? const Color(0xFFD8D8DC) : theme.colorScheme.onSurface,
     );
-    final highlight = base.copyWith(
-      // Amber is the voice: the spoken sentence is the one thing on the page
-      // in that colour.
-      backgroundColor: Brand.voice.withValues(alpha: 0.32),
-    );
-    // A slide's title is the start of its text; the sentences inside it are
-    // set large, the way the slide itself sets them.
-    final titleEnd = page.title?.length ?? 0;
-    final title = base.copyWith(
-      fontSize: _fontSize * 1.6,
-      fontWeight: FontWeight.w700,
-      height: 1.3,
-    );
-    final titleHighlight =
-        title.copyWith(backgroundColor: highlight.backgroundColor);
-    TextStyle styleOf(int i) {
-      final active = i == _activeSentence;
-      if (_sentences[i].start < titleEnd) return active ? titleHighlight : title;
-      return active ? highlight : base;
-    }
 
-    final text = SelectableText.rich(
-      contextMenuBuilder: (context, editable) {
-        final value = editable.textEditingValue;
-        final selected = value.selection.textInside(value.text);
-        return AdaptiveTextSelectionToolbar.buttonItems(
-          anchors: editable.contextMenuAnchors,
-          buttonItems: [
-            ...editable.contextMenuButtonItems,
-            ContextMenuButtonItem(
-              label: 'Highlight',
-              onPressed: () {
-                ContextMenuController.removeAny();
-                annotate(selected);
-              },
-            ),
-            ContextMenuButtonItem(
-              label: 'Read from here',
-              onPressed: () {
-                ContextMenuController.removeAny();
-                _speakFromOffset(value.selection.start);
-              },
-            ),
-          ],
-        );
-      },
-      TextSpan(
-        children: [
-          for (var i = 0; i < _sentences.length; i++)
-            TextSpan(
-              text: _sentences[i].text,
-              style: styleOf(i),
-              // Tap a sentence to start reading from exactly there.
-              recognizer: _sentences[i].recognizer,
-            ),
-        ],
-      ),
-      style: base,
-    );
-
-    return Scrollbar(
+    final content = Scrollbar(
       controller: _scroll,
       child: SingleChildScrollView(
         controller: _scroll,
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
         child: Center(
           child: ConstrainedBox(
-            // A comfortable measure — long lines are hard to track by eye.
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: _doc?.isSlides ?? false
-                ? SlideView(
-                    isEmpty: page.text.isEmpty,
-                    night: _night,
-                    notes: page.notes,
-                    showNotes: _showNotes,
-                    onToggleNotes: () =>
-                        setState(() => _showNotes = !_showNotes),
-                    child: text,
-                  )
-                : text,
+            // A comfortable measure — long lines are hard to track by eye —
+            // chosen by the reader in the Text size menu.
+            constraints: BoxConstraints(maxWidth: _width),
+            child: _slideFrame(page, SelectionArea(
+              onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+              contextMenuBuilder: (context, region) {
+                // Captured now: the selection may be gone by the time a button
+                // is pressed.
+                final selected = _selected;
+                return AdaptiveTextSelectionToolbar.buttonItems(
+                  anchors: region.contextMenuAnchors,
+                  buttonItems: [
+                    ...region.contextMenuButtonItems,
+                    ContextMenuButtonItem(
+                      label: 'Highlight',
+                      onPressed: () {
+                        ContextMenuController.removeAny();
+                        unawaited(annotate(selected));
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: 'Read from here',
+                      onPressed: () {
+                        ContextMenuController.removeAny();
+                        unawaited(_speakFromSelection(selected));
+                      },
+                    ),
+                  ],
+                );
+              },
+              child: ReadingPageView(
+                page: _view,
+                style: base,
+                recognizers: _recognizers,
+                blockKeys: _blockKeys,
+                activeSentence: _activeSentence,
+                highlights: _highlights(theme),
+              ),
+            )),
           ),
         ),
       ),
     );
+    // Night mode darkens the page even when the app is light, so code blocks
+    // and diagrams on it take their colours from a dark theme too.
+    if (!_night || theme.brightness == Brightness.dark) return content;
+    return Theme(
+      data: ThemeController.buildTheme(Brightness.dark, theme.colorScheme.primary, false),
+      child: content,
+    );
   }
+
+  /// A deck keeps its slides as slides: a 16:9 frame, title on top, the
+  /// speaker notes a click away. Everything else is the page as it is.
+  Widget _slideFrame(TextPage page, Widget text) {
+    if (!(_doc?.isSlides ?? false)) return text;
+    return SlideView(
+      isEmpty: page.text.isEmpty,
+      night: _night,
+      notes: page.notes,
+      showNotes: _showNotes,
+      onToggleNotes: () => setState(() => _showNotes = !_showNotes),
+      child: text,
+    );
+  }
+
+  /// Saved highlights on this page, found by their quoted text. One whose
+  /// text is no longer on the page (an edited file) is simply not painted; it
+  /// is still in the notes list.
+  List<PaintedRange> _highlights(ThemeData theme) => [
+        for (final a in widget.settings.annotations(widget.book.id))
+          if (a.page == _page)
+            if (_view.locate(a.quote) case (final start, final end))
+              PaintedRange(start, end, colorFor(a.color, theme),
+                  underlineOnly: a.color == HighlightColor.none),
+      ];
+
+  /// Size, measure and spacing: one menu for how the page reads.
+  Widget _textMenu() {
+    PopupMenuEntry<VoidCallback> option(String label, bool checked, VoidCallback pick) =>
+        CheckedPopupMenuItem(value: pick, checked: checked, child: Text(label));
+    PopupMenuEntry<VoidCallback> heading(String label) => PopupMenuItem(
+          enabled: false,
+          height: 32,
+          child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+        );
+
+    return PopupMenuButton<VoidCallback>(
+      icon: const Icon(Icons.format_size),
+      tooltip: 'Text size',
+      onSelected: (pick) => pick(),
+      itemBuilder: (context) => [
+        heading('Text size'),
+        for (final size in [14.0, 17.0, 20.0, 24.0, 28.0])
+          option('${size.round()} pt', size == _fontSize, () => setState(() => _fontSize = size)),
+        const PopupMenuDivider(),
+        heading('Width'),
+        for (final (label, width) in _widths)
+          option(label, width == _width, () {
+            setState(() => _width = width);
+            unawaited(widget.settings.setReaderWidth(width));
+          }),
+        const PopupMenuDivider(),
+        heading('Line spacing'),
+        for (final (label, height) in _lineHeights)
+          option(label, height == _lineHeight, () {
+            setState(() => _lineHeight = height);
+            unawaited(widget.settings.setReaderLineHeight(height));
+          }),
+      ],
+    );
+  }
+
+  static const _widths = [('Narrow', 560.0), ('Medium', 720.0), ('Wide', 960.0)];
+  static const _lineHeights = [('Compact', 1.45), ('Comfortable', 1.7), ('Airy', 2.0)];
 
   void _openChapters() {
     final doc = _doc;
@@ -712,21 +767,4 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       ),
     );
   }
-}
-
-class _Sentence {
-  final int start;
-  final int end;
-  final String text;
-
-  /// Owned by the screen and disposed with it — a recognizer leaked per rebuild
-  /// would accumulate for every page turn.
-  final TapGestureRecognizer recognizer;
-
-  _Sentence({
-    required this.start,
-    required this.end,
-    required this.text,
-    required this.recognizer,
-  });
 }

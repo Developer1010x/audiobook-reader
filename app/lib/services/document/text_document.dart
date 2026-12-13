@@ -62,6 +62,7 @@ class TextDocument {
       'odt' => _parse(_parseOdt, bytes, bytes.length * _zipTextRatio, 'odt'),
       'pptx' => _parse(_parsePptx, bytes, bytes.length * _zipTextRatio, 'pptx'),
       'odp' => _parse(_parseOdp, bytes, bytes.length * _zipTextRatio, 'odp'),
+      'md' => _parse(_parseMarkdown, bytes, bytes.length, 'markdown'),
       _ => _parse(_parsePlain, bytes, bytes.length, 'text'),
     };
   }
@@ -96,6 +97,44 @@ class TextDocument {
 
   static TextDocument _parsePlain(Uint8List bytes) =>
       TextDocument(pages: _paginate(_decode(bytes)));
+
+  /// Markdown pages break between blocks too, but never inside a fenced code
+  /// block: a fence cut in half renders the rest of the page, and the start of
+  /// the next, as code.
+  static TextDocument _parseMarkdown(Uint8List bytes) =>
+      TextDocument(pages: _paginate(_decode(bytes), paragraphs: markdownParagraphs));
+
+  /// Blank-line-separated stretches of [text], with each fenced block (blank
+  /// lines and all) kept whole inside one stretch.
+  static List<String> markdownParagraphs(String text) {
+    final out = <String>[];
+    final current = <String>[];
+    String? fence;
+    void flush() {
+      if (current.isNotEmpty) out.add(current.join('\n'));
+      current.clear();
+    }
+
+    for (final line in text.split('\n')) {
+      final marker = RegExp(r'^ {0,3}(`{3,}|~{3,})').firstMatch(line)?.group(1);
+      if (fence == null) {
+        if (marker != null) {
+          fence = marker;
+        } else if (line.trim().isEmpty) {
+          flush();
+          continue;
+        }
+      } else if (marker != null &&
+          marker[0] == fence[0] &&
+          marker.length >= fence.length &&
+          line.trim() == marker) {
+        fence = null;
+      }
+      current.add(line);
+    }
+    flush();
+    return out;
+  }
 
   /// Decode as UTF-8, falling back to Latin-1 rather than throwing — older text
   /// files in a personal library are frequently not UTF-8.
@@ -215,8 +254,12 @@ class TextDocument {
 
   /// Split text into pages on paragraph boundaries, so a page never starts
   /// mid-sentence.
-  static List<TextPage> _paginate(String text, {int startNumber = 1}) {
-    final paragraphs = text.split(RegExp(r'\n\s*\n'));
+  static List<TextPage> _paginate(
+    String text, {
+    int startNumber = 1,
+    List<String> Function(String text)? paragraphs,
+  }) {
+    final blocks = paragraphs?.call(text) ?? text.split(RegExp(r'\n\s*\n'));
     final pages = <TextPage>[];
     final buffer = StringBuffer();
 
@@ -227,7 +270,7 @@ class TextDocument {
       buffer.clear();
     }
 
-    for (final paragraph in paragraphs) {
+    for (final paragraph in blocks) {
       final trimmed = paragraph.trim();
       if (trimmed.isEmpty) continue;
       if (buffer.isNotEmpty && buffer.length + trimmed.length > _targetPageChars) {
