@@ -63,30 +63,37 @@ class Updater {
     }
 
     final dir = await Directory.systemTemp.createTemp('audier_update_');
-    final file = File(p.join(dir.path, asset.key));
-    final response = await _client.send(http.Request('GET', Uri.parse(asset.value)));
-    if (response.statusCode != 200) {
-      throw Exception('The download failed (${response.statusCode}).');
-    }
-    final total = response.contentLength;
-    var got = 0;
-    final sink = file.openWrite();
     try {
-      await for (final bytes in response.stream) {
-        cancel?.throwIfCancelled();
-        sink.add(bytes);
-        got += bytes.length;
-        onProgress?.call(total == null ? null : got / total);
+      final file = File(p.join(dir.path, asset.key));
+      final response =
+          await _client.send(http.Request('GET', Uri.parse(asset.value)));
+      if (response.statusCode != 200) {
+        throw Exception('The download failed (${response.statusCode}).');
       }
-    } finally {
-      await sink.close();
-    }
-    final actual = '${await sha256.bind(file.openRead()).first}';
-    if (actual != expected) {
+      final total = response.contentLength;
+      var got = 0;
+      final sink = file.openWrite();
+      try {
+        await for (final bytes in response.stream) {
+          cancel?.throwIfCancelled();
+          sink.add(bytes);
+          got += bytes.length;
+          onProgress?.call(total == null ? null : got / total);
+        }
+      } finally {
+        await sink.close();
+      }
+      final actual = '${await sha256.bind(file.openRead()).first}';
+      if (actual != expected) {
+        throw Exception('The download did not match its published checksum, '
+            'so it was thrown away.');
+      }
+      return file;
+    } catch (_) {
+      // A cancelled, failed or bad download is tens of megabytes that nothing
+      // else would ever clear from the temp folder.
       await dir.delete(recursive: true);
-      throw Exception('The download did not match its published checksum, so '
-          'it was thrown away.');
+      rethrow;
     }
-    return file;
   }
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audiobook_reader/core/app_version.dart';
+import 'package:audiobook_reader/services/llm/llm_error.dart';
 import 'package:audiobook_reader/services/updates/installer.dart';
 import 'package:audiobook_reader/services/updates/release_info.dart';
 import 'package:audiobook_reader/services/updates/updater.dart';
@@ -138,6 +139,22 @@ void main() {
       final file = await u.download((await u.check())!, InstallKind.windowsFolder);
       expect(await file.readAsString(), 'the real file');
       await file.parent.delete(recursive: true);
+    });
+
+    test('a cancelled download leaves nothing behind', () async {
+      List<String> leftovers() => Directory.systemTemp
+          .listSync()
+          .map((e) => e.path)
+          .where((p) => p.contains('audier_update_'))
+          .toList();
+      final before = leftovers();
+      final u = updater(body: List.filled(1 << 16, 7));
+      final release = (await u.check())!;
+      final cancel = CancellationToken()..cancel();
+      await expectLater(
+          u.download(release, InstallKind.windowsFolder, cancel: cancel),
+          throwsA(isA<Cancelled>()));
+      expect(leftovers(), before);
     });
 
     test('throws away a download that does not', () async {
