@@ -192,3 +192,16 @@ class RuntimeEnv {
     return '';
   }
 }
+
+/// Open [url] in the default browser. https only: this is for pages the app
+/// itself names, never for links found in a book.
+Future<void> openInBrowser(String url) async {
+  if (!url.startsWith('https://')) return;
+  if (Platform.isMacOS) {
+    await Process.run('open', [url]);
+  } else if (Platform.isWindows) {
+    await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
+  } else {
+    await Process.run('xdg-open', [url]);
+  }
+}

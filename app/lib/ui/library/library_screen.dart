@@ -9,6 +9,7 @@ import 'package:audiobook_reader/services/library/recommender.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
+import 'package:audiobook_reader/services/updates/updater.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/library/book_tile.dart';
 import 'package:audiobook_reader/ui/library/library_tiles.dart';
@@ -16,6 +17,7 @@ import 'package:audiobook_reader/ui/library/reading_stats.dart';
 import 'package:audiobook_reader/ui/reader/pdf_reader_screen.dart';
 import 'package:audiobook_reader/ui/reader/text_reader_screen.dart';
 import 'package:audiobook_reader/ui/settings/settings_screen.dart';
+import 'package:audiobook_reader/ui/settings/update_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -82,6 +84,47 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.initState();
     final path = widget.settings.libraryPath;
     if (path != null) _scan(path);
+    unawaited(_lookForUpdate());
+  }
+
+  /// At most once a day, and quietly: an update is offered, never forced.
+  Future<void> _lookForUpdate() async {
+    final s = widget.settings;
+    final last = s.updatesCheckedAt;
+    if (!s.updatesAuto ||
+        (last != null && DateTime.now().difference(last).inHours < 20)) {
+      return;
+    }
+    final release = await Updater().check();
+    await s.setUpdatesCheckedAt(DateTime.now());
+    if (release == null || !mounted) return;
+    final version = '${release.version}';
+    if (s.skippedVersion == version) return;
+    final banner = ScaffoldMessenger.of(context);
+    banner.showMaterialBanner(MaterialBanner(
+      leading: const Icon(Icons.system_update_alt),
+      content: Text('Audier $version is available.'),
+      actions: [
+        TextButton(
+          onPressed: () {
+            banner.hideCurrentMaterialBanner();
+            unawaited(s.setSkippedVersion(version));
+          },
+          child: const Text('Skip this version'),
+        ),
+        TextButton(
+          onPressed: banner.hideCurrentMaterialBanner,
+          child: const Text('Later'),
+        ),
+        FilledButton(
+          onPressed: () {
+            banner.hideCurrentMaterialBanner();
+            unawaited(showUpdateDialog(context, release));
+          },
+          child: const Text('Update'),
+        ),
+      ],
+    ));
   }
 
   @override

@@ -33,7 +33,7 @@ flowchart TD
 | Layer | May import | Holds |
 |---|---|---|
 | `ui/` | everything below | Screens and widgets, one folder per screen |
-| `services/` | `models/`, `core/` | Behaviour, grouped as `library`, `document`, `speech`, `playback`, `preferences`, `llm` and `rag`; no group may depend on another in a circle |
+| `services/` | `models/`, `core/` | Behaviour, grouped as `library`, `document`, `speech`, `playback`, `preferences`, `llm`, `rag` and `updates`; no group may depend on another in a circle |
 | `models/` | `core/` | Plain data and its codecs |
 | `core/` | nothing | Concurrency, finding programs, RAM detection |
 
@@ -61,6 +61,7 @@ Paths are relative to `app/lib/`.
 | `services/speech/neural_speech.dart`, `kokoro_tts.dart`, `voice_installer.dart` | One door to the neural voices; Kokoro in an isolate; its one-time download |
 | `services/playback/pause_controller.dart` | How long a pause has lasted, when it ends, how far back to resume |
 | `services/rag/` | Questions about a book: picking a method, keyword and meaning search, fusing and reranking them, and saying what was done |
+| `services/updates/` | Finding a newer release on GitHub, checking the download against its checksum, and the per-platform scripts that swap it in |
 | `services/llm/auto_select.dart` | Which AI answers when the setting is Auto, and why |
 | `services/speech/pronunciations.dart` | Whole-word replacement before speaking |
 | `services/document/ocr_service.dart` | Render, Tesseract, cache |
