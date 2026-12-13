@@ -3,6 +3,7 @@ import 'dart:ui' show ImageByteFormat;
 
 import 'package:audiobook_reader/core/runtime_env.dart';
 import 'package:audiobook_reader/models/book.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -73,12 +74,67 @@ class OcrService {
     return 'This page is a scan and needs OCR. Install it with:\n$install';
   }
 
-  static String _key(Book book, int page) =>
-      '${sha256.convert(book.path.codeUnits).toString().substring(0, 16)}_p$page';
+  /// The cache name for a page. English keeps the name it always had, so pages
+  /// recognised before languages existed are still found; any other language
+  /// gets its own, since the same page read as English is different text.
+  static String _key(Book book, int page, [BookLanguage? language]) {
+    final base =
+        '${sha256.convert(book.path.codeUnits).toString().substring(0, 16)}_p$page';
+    return language == null || language == BookLanguage.english
+        ? base
+        : '${base}_${language.code}';
+  }
+
+  static Set<String>? _installedLanguages;
+
+  /// Which traineddata Tesseract has, asked once. Empty when it cannot say,
+  /// which simply means English.
+  static Future<Set<String>> _languages(String tesseract) async {
+    if (_installedLanguages != null) return _installedLanguages!;
+    try {
+      final result = await Process.run(tesseract, ['--list-langs']);
+      // Older versions print the list on stderr.
+      return _installedLanguages =
+          parseLanguages('${result.stdout}\n${result.stderr}');
+    } catch (_) {
+      return _installedLanguages = const {};
+    }
+  }
+
+  /// The language names in `tesseract --list-langs` output. The header line
+  /// and script models (`script/Latin`) are not languages a book is in.
+  static Set<String> parseLanguages(String output) => {
+        for (final line in output.split('\n'))
+          if (RegExp(r'^[a-z][a-z_]*$').hasMatch(line.trim())) line.trim(),
+      };
+
+  /// Tesseract's arguments for one page.
+  ///
+  /// `-l` only when [language] is not English and its traineddata is
+  /// [installed]: without it Tesseract reads English, exactly as before, and
+  /// asking for a missing language is an error rather than a fallback. English
+  /// is added alongside when present — most books quote some.
+  static List<String> tesseractArgs(
+    String image,
+    String outBase, {
+    BookLanguage? language,
+    Set<String> installed = const {},
+  }) {
+    final code = language?.tesseract;
+    if (code == null ||
+        language == BookLanguage.english ||
+        !installed.contains(code)) {
+      return [image, outBase];
+    }
+    final langs = installed.contains('eng') ? '$code+eng' : code;
+    return [image, outBase, '-l', langs];
+  }
 
   /// Cached OCR text for this page, or null if it has not been run.
-  static Future<String?> cached(Book book, int page) async {
-    final file = File(p.join((await _dir()).path, '${_key(book, page)}.txt'));
+  static Future<String?> cached(Book book, int page,
+      {BookLanguage? language}) async {
+    final file = File(
+        p.join((await _dir()).path, '${_key(book, page, language)}.txt'));
     if (!await file.exists()) return null;
     return file.readAsString();
   }
@@ -86,13 +142,15 @@ class OcrService {
   /// OCR a single page, returning the recognised text.
   ///
   /// [onProgress] reports a human-readable stage, since this is slow enough
-  /// that the UI must say what is happening.
+  /// that the UI must say what is happening. [language] is the book's, when
+  /// known; Tesseract reads English otherwise.
   static Future<String> recognisePage(
     Book book,
     int page, {
+    BookLanguage? language,
     void Function(String stage)? onProgress,
   }) async {
-    final hit = await cached(book, page);
+    final hit = await cached(book, page, language: language);
     if (hit != null) return hit;
 
     if (!await isAvailable()) throw OcrException(unavailableMessage);
@@ -134,12 +192,18 @@ class OcrService {
 
     onProgress?.call('Reading text from page $page…');
     // Tesseract appends .txt to the output base itself.
-    final outBase = p.join(dir.path, _key(book, page));
+    final outBase = p.join(dir.path, _key(book, page, language));
     final tesseract = RuntimeEnv.findBinary('tesseract')!;
 
     final ProcessResult result;
     try {
-      result = await Process.run(tesseract, [imageFile.path, outBase]);
+      result = await Process.run(
+          tesseract,
+          tesseractArgs(imageFile.path, outBase,
+              language: language,
+              installed: language == null || language == BookLanguage.english
+                  ? const {}
+                  : await _languages(tesseract)));
     } finally {
       // The rendered PNG is several megabytes and is only OCR input. Deleting
       // it in a finally means a crashed or missing Tesseract does not leave the

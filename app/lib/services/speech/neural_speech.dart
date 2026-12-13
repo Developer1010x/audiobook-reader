@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/speech/kokoro_tts.dart';
 import 'package:audiobook_reader/services/speech/piper_tts.dart';
 
@@ -31,6 +32,49 @@ class NeuralSpeech {
   static String resolve(String? wanted) {
     final all = voices;
     return wanted != null && all.contains(wanted) ? wanted : all.first;
+  }
+
+  /// The language [voice] reads, or null when its name does not say. Piper
+  /// voices are named after their locale (`es_ES-davefx-medium`).
+  static BookLanguage? languageOf(String? voice) {
+    if (voice == null) return null;
+    final kokoro = KokoroTts.voiceById(voice);
+    if (kokoro != null) return kokoro.language;
+    return BookLanguage.fromCode(voice);
+  }
+
+  /// The narrator for a book in [language], from the voices [available].
+  ///
+  /// A narrator chosen for this very book ([bookVoice]) always wins: that is
+  /// the user overriding the guess. Otherwise the voice they use everywhere
+  /// ([lastVoice]) is kept when it speaks the book's language, then the one
+  /// they last picked for that language ([languageVoice]), then the best one
+  /// there is for it. When nothing speaks the language, or it is unknown,
+  /// [lastVoice] stays: a wrong accent still beats silence.
+  ///
+  /// Returns a voice name to store in the player, which may be null exactly
+  /// when [lastVoice] is — the same "use the default" it always meant.
+  static String? pick({
+    required BookLanguage? language,
+    required List<String> available,
+    String? bookVoice,
+    String? lastVoice,
+    String? languageVoice,
+  }) {
+    if (bookVoice != null && available.contains(bookVoice)) return bookVoice;
+    if (language == null || available.isEmpty) return lastVoice;
+    final current =
+        lastVoice != null && available.contains(lastVoice) ? lastVoice : available.first;
+    if (languageOf(current) == language) return lastVoice;
+    if (languageVoice != null &&
+        available.contains(languageVoice) &&
+        languageOf(languageVoice) == language) {
+      return languageVoice;
+    }
+    for (final v in available) {
+      if (languageOf(v) == language) return v;
+    }
+    return lastVoice;
   }
 
   static Future<File> synthesise(

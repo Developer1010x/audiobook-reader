@@ -12,7 +12,6 @@ import 'package:audiobook_reader/services/playback/pause_controller.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/speech/audiobook_exporter.dart';
-import 'package:audiobook_reader/services/speech/neural_speech.dart';
 import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/brand.dart';
@@ -120,6 +119,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     };
     initPlayback();
     _resolveType();
+    unawaited(resolveLanguage(() => ReaderService.detectLanguage(widget.book)));
     _checkTts();
   }
 
@@ -198,7 +198,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
 
   @override
   Future<String> textOfPage(int page) =>
-      ReaderService.pageText(widget.book, page);
+      ReaderService.pageText(widget.book, page,
+          language: widget.settings.bookLanguage(widget.book.id));
 
   @override
   Future<void> toggleBookmark() {
@@ -386,7 +387,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
 
       // A scanned page has no embedded text, so fall through to OCR rather than
       // refusing to read. It takes seconds, hence the progress banner.
-      var text = await ReaderService.pageText(widget.book, page);
+      final language = widget.settings.bookLanguage(widget.book.id);
+      var text =
+          await ReaderService.pageText(widget.book, page, language: language);
       if (text.trim().isEmpty) {
         if (!await OcrService.isAvailable()) {
           snack(OcrService.unavailableMessage);
@@ -398,6 +401,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
           widget.book,
           page,
           ocrFallback: true,
+          language: language,
           onProgress: (stage) {
             if (mounted) setState(() => _busy = stage);
           },
@@ -432,6 +436,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
       final text = await OcrService.recognisePage(
         widget.book,
         page,
+        language: widget.settings.bookLanguage(widget.book.id),
         onProgress: (stage) {
           if (mounted) setState(() => _busy = stage);
         },
@@ -534,24 +539,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
         // OCR included: a scanned book is exactly the kind someone wants to
         // listen to, and recognised pages are cached for the reader too.
         textOf: (start, end) =>
-            ReaderService.rangeText(widget.book, start, end, ocrFallback: true),
+            ReaderService.rangeText(widget.book, start, end,
+                ocrFallback: true,
+                language: widget.settings.bookLanguage(widget.book.id)),
         settings: widget.settings,
         rate: _tts.rate,
       );
-
-  Future<void> _pickVoice() async {
-    final voices = _tts.availableVoices;
-    if (voices.isEmpty) {
-      snack('Get the natural voice in Settings → Read-aloud.');
-      return;
-    }
-    final current = NeuralSpeech.resolve(_tts.voice);
-    final chosen =
-        await showVoiceDialog(context, voices: voices, current: current);
-    if (chosen == null || !mounted) return;
-    setState(() => _tts.voice = chosen);
-    await widget.settings.setVoiceFor(widget.book.id, chosen);
-  }
 
   Future<void> _continueToNextPage() async {
     if (!mayAdvance()) return;
@@ -568,7 +561,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
     if (!mounted || sleep.hasExpired) return;
     if (speech != null && !speech.isEmpty) return _speakFrom(speech, 0, next);
 
-    final text = await ReaderService.pageText(widget.book, next);
+    final text = await ReaderService.pageText(widget.book, next,
+        language: widget.settings.bookLanguage(widget.book.id));
     if (!mounted || sleep.hasExpired) return;
     if (text.trim().isEmpty) return;
     // No sentence map for this page, so onSegment will report chunk indices;
@@ -744,9 +738,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen>
               menuItem(Icons.format_quote, 'Highlight this sentence',
                   () => unawaited(_annotateCurrent())),
               ...notesEntries(),
-              menuItem(Icons.record_voice_over_outlined, 'Voice',
-                  () => unawaited(_pickVoice()),
-                  subtitle: TtsService.engineName),
+              voiceEntry(),
               exportEntry(),
               menuToggle('Tap to read from here', _readFromTap,
                   () => _readFromTap = !_readFromTap),

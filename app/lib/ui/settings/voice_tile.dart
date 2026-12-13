@@ -1,3 +1,4 @@
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/speech/kokoro_tts.dart';
 import 'package:audiobook_reader/services/speech/neural_speech.dart';
@@ -27,15 +28,18 @@ class _VoiceTileState extends State<VoiceTile> {
 
   Future<void> _choose() async {
     final current = NeuralSpeech.resolve(widget.settings.voice);
-    final chosen = await showVoiceDialog(context,
+    final choice = await showVoiceDialog(context,
         voices: NeuralSpeech.voices, current: current);
-    if (chosen == null) return;
-    await widget.settings.setVoice(chosen);
+    if (choice is! VoicePicked) return;
+    final chosen = choice.voice;
+    final language = NeuralSpeech.languageOf(chosen);
+    await widget.settings.setVoice(chosen, language: language);
     if (!mounted) return;
     setState(() {});
-    // Hearing it is the only way to know whether it is the right one.
+    // Hearing it is the only way to know whether it is the right one, and an
+    // English sentence would not tell much about a French narrator.
     _sample.voice = chosen;
-    await _sample.speak('This is how your books will sound.');
+    await _sample.speak(sampleSentence(language));
   }
 
   @override
@@ -71,7 +75,9 @@ class _VoiceTileState extends State<VoiceTile> {
                     )
                   : Text(
                       installer.error ??
-                          'Ten narrators that sound like people. One '
+                          'Narrators that sound like people, in English, '
+                              'Spanish, French, Italian, Portuguese, Hindi, '
+                              'Japanese and Chinese. One '
                               '${VoiceInstaller.sizeLabel} download, then it '
                               'runs on this computer with no internet.',
                       style: TextStyle(
@@ -93,3 +99,16 @@ class _VoiceTileState extends State<VoiceTile> {
     );
   }
 }
+
+/// What a narrator says when chosen, in the language it reads.
+String sampleSentence(BookLanguage? language) => switch (language) {
+      null || BookLanguage.english => 'This is how your books will sound.',
+      BookLanguage.spanish => 'Así sonarán tus libros.',
+      BookLanguage.french => 'Voici comment sonneront vos livres.',
+      BookLanguage.italian => 'Ecco come suoneranno i tuoi libri.',
+      BookLanguage.portuguese => 'É assim que seus livros vão soar.',
+      BookLanguage.hindi => 'आपकी किताबें ऐसी सुनाई देंगी।',
+      // Kana only: the engine has no kanji readings.
+      BookLanguage.japanese => 'あなたの ほんは こんなふうに きこえます。',
+      BookLanguage.chinese => '你的书听起来会是这样。',
+    };

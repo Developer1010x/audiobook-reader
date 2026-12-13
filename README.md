@@ -33,7 +33,7 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 | | |
 |---|---|
 | **Reads books, documents and slides** | PDF with real page rendering; EPUB parsed from the OPF spine; Word (`.docx`) and OpenDocument text (`.odt`) with headings, lists and tables; PowerPoint (`.pptx`) and OpenDocument (`.odp`) decks shown a slide at a time, title first, with the speaker notes a click away; Markdown and plain text shown as written (Markdown notation is not rendered). All but PDF get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
-| **Reads aloud** | A natural voice (Kokoro, ten narrators) that runs on your computer, downloaded once from Settings. Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
+| **Reads aloud** | A natural voice (Kokoro) that runs on your computer, downloaded once from Settings, with narrators for English, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese. Each book's language is detected on the device and given a narrator who speaks it (change either from the Voice menu). Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
 | **Follows along** | Highlights the sentence being read and scrolls with it. Tap a sentence to start reading from it |
 | **Pauses properly** | Resumes from the same word. Pause for a set time, after this sentence or at the end of the page, and rewind a little after a long break |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |

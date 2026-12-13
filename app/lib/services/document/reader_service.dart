@@ -1,6 +1,8 @@
 import 'package:audiobook_reader/core/concurrency.dart';
 import 'package:audiobook_reader/models/book.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/document/document_cache.dart';
+import 'package:audiobook_reader/services/document/language_detector.dart';
 import 'package:audiobook_reader/services/document/ocr_service.dart';
 import 'package:audiobook_reader/services/document/spoken_text.dart';
 import 'package:audiobook_reader/services/library/classifier.dart';
@@ -30,10 +32,13 @@ class ReaderService {
   /// decides whether to spend seconds running OCR or return empty and let the
   /// caller decide. Extraction is tried first every time — it is instant, and
   /// far more accurate than OCR when the text is really there.
+  ///
+  /// [language] is the book's, so OCR reads it in the right language.
   static Future<String> pageText(
     Book book,
     int pageNumber, {
     bool ocrFallback = false,
+    BookLanguage? language,
     void Function(String stage)? onProgress,
   }) async {
     final doc = await DocumentCache.borrow(book);
@@ -52,11 +57,13 @@ class ReaderService {
 
     // Already-OCRed pages come back instantly, so check the cache even when the
     // caller did not ask to run OCR now.
-    final cached = await OcrService.cached(book, pageNumber);
+    final cached =
+        await OcrService.cached(book, pageNumber, language: language);
     if (cached != null && cached.trim().isNotEmpty) return cached;
 
     if (!ocrFallback) return extracted;
-    return OcrService.recognisePage(book, pageNumber, onProgress: onProgress);
+    return OcrService.recognisePage(book, pageNumber,
+        language: language, onProgress: onProgress);
   }
 
   /// The page's text split into sentences, each mapped to its rectangles on the
@@ -83,6 +90,7 @@ class ReaderService {
     int start,
     int end, {
     bool ocrFallback = false,
+    BookLanguage? language,
     void Function(String stage)? onProgress,
   }) async {
     final doc = await DocumentCache.borrow(book);
@@ -130,10 +138,12 @@ class ReaderService {
         scanned,
         (page, _) async {
           try {
-            final cached = await OcrService.cached(book, page);
+            final cached =
+                await OcrService.cached(book, page, language: language);
             if (cached != null && cached.trim().isNotEmpty) return cached;
             if (!ocrFallback) return null;
-            return await OcrService.recognisePage(book, page, onProgress: detail);
+            return await OcrService.recognisePage(book, page,
+                language: language, onProgress: detail);
           } on OcrException {
             return null; // one bad page should not sink the whole range
           } finally {
@@ -169,36 +179,9 @@ class ReaderService {
   /// carries almost no signal. Only a handful of pages are read, so this stays
   /// fast enough to run on first open.
   static Future<Classification> classify(Book book) async {
-    final doc = await DocumentCache.borrow(book);
-    final String sample;
-    try {
-      final n = doc.pages.length;
-      if (n == 0) {
-        return const Classification(BookType.storybook, 0.0, ['empty document']);
-      }
-
-      // Five samples spread across the middle 60% of the book.
-      final samples = <int>[];
-      for (var i = 1; i <= 5; i++) {
-        final page = (n * (0.2 + 0.6 * (i / 6))).round().clamp(1, n);
-        if (!samples.contains(page)) samples.add(page);
-      }
-
-      // Sequential on purpose: one document handle is shared here, and pdfrx
-      // makes no promise about concurrent page access on it. Five reads are
-      // cheap; the scoring below is the part that can cost a frame.
-      final buffer = StringBuffer();
-      for (final page in samples) {
-        try {
-          final text = await doc.pages[page - 1].loadStructuredText();
-          buffer.writeln(text.fullText);
-        } catch (_) {
-          continue; // a single unreadable page shouldn't fail classification
-        }
-      }
-      sample = buffer.toString();
-    } finally {
-      DocumentCache.returnHandle(book);
+    final sample = await _middleSample(book);
+    if (sample == null) {
+      return const Classification(BookType.storybook, 0.0, ['empty document']);
     }
 
     // A dozen regexes over several pages of text. On a short sample the isolate
@@ -216,5 +199,52 @@ class ReaderService {
       scored['confidence'] as double,
       (scored['signals'] as List).cast<String>(),
     );
+  }
+
+  /// The book's language, from the same pages [classify] reads. Null when the
+  /// sample says too little — a scan not yet through OCR, say.
+  static Future<BookLanguage?> detectLanguage(Book book) async {
+    final sample = await _middleSample(book, ocrCache: true);
+    return sample == null ? null : LanguageDetector.detect(sample);
+  }
+
+  /// Text from five pages across the middle 60% of the book, or null for a
+  /// book with no pages. With [ocrCache], a scanned page contributes what OCR
+  /// already found on it (never runs OCR: this happens on open).
+  static Future<String?> _middleSample(Book book,
+      {bool ocrCache = false}) async {
+    final doc = await DocumentCache.borrow(book);
+    final samples = <int>[];
+    final buffer = StringBuffer();
+    try {
+      final n = doc.pages.length;
+      if (n == 0) return null;
+
+      for (var i = 1; i <= 5; i++) {
+        final page = (n * (0.2 + 0.6 * (i / 6))).round().clamp(1, n);
+        if (!samples.contains(page)) samples.add(page);
+      }
+
+      // Sequential on purpose: one document handle is shared here, and pdfrx
+      // makes no promise about concurrent page access on it. Five reads are
+      // cheap; the scoring afterwards is the part that can cost a frame.
+      for (final page in samples) {
+        try {
+          final text = await doc.pages[page - 1].loadStructuredText();
+          buffer.writeln(text.fullText);
+        } catch (_) {
+          continue; // a single unreadable page shouldn't fail classification
+        }
+      }
+    } finally {
+      DocumentCache.returnHandle(book);
+    }
+    if (ocrCache && buffer.toString().trim().isEmpty) {
+      // After the handle is returned: the OCR cache is files, not the PDF.
+      for (final page in samples) {
+        buffer.writeln(await OcrService.cached(book, page) ?? '');
+      }
+    }
+    return buffer.toString();
   }
 }

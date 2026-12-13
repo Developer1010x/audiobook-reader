@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:audiobook_reader/models/annotation.dart';
 import 'package:audiobook_reader/models/bookmark.dart';
+import 'package:audiobook_reader/services/speech/neural_speech.dart';
+import 'package:audiobook_reader/services/speech/tts_service.dart';
 import 'package:audiobook_reader/ui/reader/bookmarks_sheet.dart';
 import 'package:audiobook_reader/ui/reader/music_sheet.dart';
 import 'package:audiobook_reader/ui/reader/notes_sheet.dart';
 import 'package:audiobook_reader/ui/reader/pause_widgets.dart';
+import 'package:audiobook_reader/ui/reader/reader_dialogs.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
 import 'package:audiobook_reader/ui/study/study_screen.dart';
 import 'package:flutter/material.dart';
@@ -207,6 +210,49 @@ mixin ReaderActions<T extends StatefulWidget> on ReaderPlayback<T> {
           builder: (_) => StudyScreen(bookId: book.id, bookTitle: book.title),
         ),
       ));
+
+  PopupMenuEntry<VoidCallback> voiceEntry() => menuItem(
+      Icons.record_voice_over_outlined, 'Voice', () => unawaited(pickVoice()),
+      subtitle: TtsService.engineName);
+
+  /// Choose this book's narrator, or correct the language it was detected as.
+  Future<void> pickVoice() async {
+    final voices = tts.availableVoices;
+    if (voices.isEmpty) {
+      snack('Get the natural voice in Settings → Read-aloud.');
+      return;
+    }
+    final choice = await showVoiceDialog(context,
+        voices: voices,
+        current: NeuralSpeech.resolve(tts.voice),
+        bookLanguage: settings.bookLanguage(book.id),
+        askLanguage: true);
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case VoicePicked(:final voice):
+        setState(() => tts.voice = voice);
+        await settings.setVoiceFor(book.id, voice,
+            language: NeuralSpeech.languageOf(voice));
+      case LanguagePicked(:final language):
+        await settings.setLanguageOverride(book.id, language);
+        // A narrator who speaks it, kept as this book's own choice so it
+        // sticks; the current one stays if it already speaks the language.
+        final narrator = NeuralSpeech.pick(
+          language: language,
+          available: voices,
+          lastVoice: NeuralSpeech.resolve(tts.voice),
+          languageVoice: settings.voiceForLanguage(language),
+        );
+        if (narrator != null) {
+          setState(() => tts.voice = narrator);
+          await settings.setVoiceFor(book.id, narrator,
+              language: NeuralSpeech.languageOf(narrator));
+        }
+        // Back to the list, so the narrator it landed on can be heard and
+        // changed in the same place.
+        if (mounted) await pickVoice();
+    }
+  }
 
   PopupMenuEntry<VoidCallback> exportEntry() => menuItem(
       Icons.file_download_outlined,
