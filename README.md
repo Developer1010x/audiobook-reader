@@ -10,8 +10,15 @@ natural voice), OCR scanned PDF pages, and — when you ask — get study aids f
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
 reaches a third party unless you name a cloud provider yourself.
 
-**[Download the latest version](https://github.com/Developer1010x/audiobook-reader/releases/latest)** for
-Linux, macOS and Windows · [Get started](#get-started) · [Screenshots](#screenshots)
+<p>
+  <a href="https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-macos.dmg"><img src="docs/download/macos.svg" alt="Download for macOS" height="56"></a>
+  <a href="https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-windows-x64.zip"><img src="docs/download/windows.svg" alt="Download for Windows" height="56"></a>
+  <a href="https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-x86_64.AppImage"><img src="docs/download/linux.svg" alt="Download for Linux" height="56"></a>
+</p>
+
+Each button downloads the newest version. Also: the [Debian/Ubuntu package](https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier_amd64.deb),
+[all files and checksums](https://github.com/Developer1010x/audiobook-reader/releases/latest) ·
+[Get started](#get-started) · [Screenshots](#screenshots)
 
 ![Audier reading Frankenstein aloud, highlighting each sentence as it is spoken, then pausing](docs/screenshots/read-aloud.gif)
 
@@ -121,10 +128,10 @@ API keys are entered in Settings and kept in the platform's secure store (throug
 
 | Platform | File | First launch |
 |---|---|---|
-| **macOS** 12+ (Apple silicon and Intel) | `audiobook-reader-*-macos.dmg` | Drag Audier to Applications and open it. macOS blocks it once because it is not notarized: go to **System Settings → Privacy & Security → Open Anyway** |
-| **Windows** 10/11 | `audiobook-reader-*-windows-x64.zip` | Extract the whole zip and run **Install Audier.bat** (choose **More info → Run anyway** if Windows asks). It installs for you alone and adds Start-menu and desktop shortcuts |
-| **Linux**, any distribution | `.AppImage` | `chmod +x audiobook-reader-*.AppImage`, then run it |
-| **Debian / Ubuntu** | `.deb` | `sudo apt install ./audiobook-reader_*_amd64.deb` |
+| **macOS** 12+ (Apple silicon and Intel) | [`Audier-macos.dmg`](https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-macos.dmg) | Drag Audier to Applications and open it. macOS blocks it once because it is not notarized: go to **System Settings → Privacy & Security → Open Anyway** |
+| **Windows** 10/11 | [`Audier-windows-x64.zip`](https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-windows-x64.zip) | Extract the whole zip and run **Install Audier.bat** (choose **More info → Run anyway** if Windows asks). It installs for you alone and adds Start-menu and desktop shortcuts |
+| **Linux**, any distribution | [`Audier-x86_64.AppImage`](https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier-x86_64.AppImage) | `chmod +x Audier-x86_64.AppImage`, then run it |
+| **Debian / Ubuntu** | [`Audier_amd64.deb`](https://github.com/Developer1010x/audiobook-reader/releases/latest/download/Audier_amd64.deb) | `sudo apt install ./Audier_amd64.deb` |
 
 Nothing else is needed: no Python, no packages, no account. From 2.0.1 on, Audier offers
 new versions itself.
