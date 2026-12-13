@@ -1,6 +1,9 @@
 import 'package:audiobook_reader/models/annotation.dart';
 import 'package:audiobook_reader/models/book.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
+import 'package:audiobook_reader/services/study/deck_store.dart';
+import 'package:audiobook_reader/services/study/study_card.dart';
+import 'package:audiobook_reader/ui/study/card_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,11 +16,15 @@ class NotesSheet extends StatefulWidget {
   final SettingsService settings;
   final void Function(int page)? onGoToPage;
 
+  /// For tests; the app loads the shared store.
+  final DeckStore? deck;
+
   const NotesSheet({
     super.key,
     required this.book,
     required this.settings,
     this.onGoToPage,
+    this.deck,
   });
 
   @override
@@ -52,6 +59,34 @@ class _NotesSheetState extends State<NotesSheet> {
       a.copyWith(note: result.note, color: result.color),
     );
     await _reload();
+  }
+
+  /// A study card from a highlight: the passage is the answer, and the note,
+  /// if there is one, is a fair first draft of the question.
+  Future<void> _makeCard(Annotation a) async {
+    final card = await showCardEditor(
+      context: context,
+      front: a.hasNote ? a.note!.trim() : null,
+      back: a.quote.trim(),
+    );
+    if (card == null) return;
+    final deck = widget.deck ?? await DeckStore.load();
+    final added = await deck.addAll([
+      StudyCard.create(
+        front: card.front,
+        back: card.back,
+        bookId: widget.book.id,
+        bookTitle: widget.book.title,
+        page: a.page,
+        source: CardSource.highlight,
+      ),
+    ]);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(added > 0
+          ? 'Card saved. It is ready to study now.'
+          : 'That question is already in your study cards.'),
+    ));
   }
 
   Future<void> _copyAll() async {
@@ -174,6 +209,11 @@ class _NotesSheetState extends State<NotesSheet> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        IconButton(
+                          icon: const Icon(Icons.style_outlined),
+                          tooltip: 'Make a card',
+                          onPressed: () => _makeCard(a),
+                        ),
                         IconButton(
                           icon: const Icon(Icons.edit_note),
                           tooltip: a.hasNote ? 'Edit note' : 'Add note',

@@ -9,6 +9,7 @@ import 'package:audiobook_reader/services/library/recommender.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/stats_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
+import 'package:audiobook_reader/services/study/deck_store.dart';
 import 'package:audiobook_reader/services/updates/updater.dart';
 import 'package:audiobook_reader/ui/assist/read_next.dart';
 import 'package:audiobook_reader/ui/library/book_tile.dart';
@@ -19,6 +20,7 @@ import 'package:audiobook_reader/ui/reader/pdf_reader_screen.dart';
 import 'package:audiobook_reader/ui/reader/text_reader_screen.dart';
 import 'package:audiobook_reader/ui/settings/settings_screen.dart';
 import 'package:audiobook_reader/ui/settings/update_dialog.dart';
+import 'package:audiobook_reader/ui/study/study_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -80,13 +82,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   LibraryWatcher? _watcher;
 
+  /// Study cards: whether there are any, and how many are due today. Counted
+  /// on load and on coming back to the library, not on every build, since it
+  /// means reading the whole deck.
+  bool _hasCards = false;
+  int _cardsDue = 0;
+
   @override
   void initState() {
     super.initState();
     final path = widget.settings.libraryPath;
     if (path != null) _scan(path);
     unawaited(_lookForUpdate());
+    unawaited(_countCards());
   }
+
+  Future<void> _countCards() async {
+    final deck = await DeckStore.load();
+    if (!mounted) return;
+    setState(() {
+      _hasCards = deck.cards.isNotEmpty;
+      _cardsDue = deck.dueCount();
+    });
+  }
+
+  void _openStudy() => unawaited(Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const StudyScreen()),
+      ).then((_) => _countCards()));
 
   /// At most once a day, and quietly: an update is offered, never forced.
   Future<void> _lookForUpdate() async {
@@ -216,8 +239,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 readNext: _readNext(book),
                 autoPlay: listen),
       ),
-      // Progress and bookmarks may have changed while reading.
-    ).then((_) => mounted ? setState(() {}) : null);
+      // Progress, bookmarks and study cards may have changed while reading.
+    ).then((_) {
+      if (!mounted) return;
+      setState(() {});
+      unawaited(_countCards());
+    });
   }
 
   ReadNext _readNext(Book book) => ReadNext(
@@ -340,6 +367,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
       title: Text(_atRoot ? 'Library' : _stack.last.name),
       actions: [
+        if (_hasCards)
+          IconButton(
+            icon: Badge(
+              isLabelVisible: _cardsDue > 0,
+              label: Text('$_cardsDue'),
+              backgroundColor: theme.colorScheme.primary,
+              textColor: theme.colorScheme.onPrimary,
+              child: const Icon(Icons.style_outlined),
+            ),
+            tooltip: _cardsDue > 0
+                ? 'Study: $_cardsDue card${_cardsDue == 1 ? '' : 's'} due'
+                : 'Study: nothing due',
+            onPressed: _openStudy,
+          ),
         if (_all.isNotEmpty) ...[
           IconButton(
             icon: Icon(_favouritesOnly ? Icons.star : Icons.star_border),
