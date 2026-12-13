@@ -38,7 +38,13 @@ class LibraryService {
     }
 
     final candidates = <_Candidate>[];
-    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+    // A subfolder that cannot be opened (no permission, a system folder) is
+    // reported as an error event, which would otherwise end the whole walk and
+    // show an empty library. Skip it; the listing carries on past it.
+    final entries = dir
+        .list(recursive: true, followLinks: false)
+        .handleError((_) {}, test: (e) => e is FileSystemException);
+    await for (final entity in entries) {
       if (entity is! File) continue;
       final name = p.basename(entity.path);
 

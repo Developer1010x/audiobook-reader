@@ -326,6 +326,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     // leave the next one added needing to remember.
     sleep.clearExpiry();
     await _tts.stop();
+    if (!mounted) return; // closed while the voice stopped
     _sentenceOffset = index;
     noteSpeechStart(_page, index);
     setState(() => _activeSentence = index);

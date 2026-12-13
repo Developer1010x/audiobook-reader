@@ -100,6 +100,17 @@ class TextDocument {
   /// Decode as UTF-8, falling back to Latin-1 rather than throwing — older text
   /// files in a personal library are frequently not UTF-8.
   static String _decode(Uint8List bytes) {
+    // UTF-16, which Windows Notepad saves as "Unicode", announces itself with
+    // a byte-order mark. Read as Latin-1 it is every other letter a NUL.
+    if (bytes.length >= 2 &&
+        ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+            (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+      final little = bytes[0] == 0xFF;
+      return String.fromCharCodes([
+        for (var i = 2; i + 1 < bytes.length; i += 2)
+          little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+      ]);
+    }
     try {
       return utf8.decode(bytes);
     } on FormatException {
@@ -115,12 +126,23 @@ class TextDocument {
   static TextDocument _parseEpub(Uint8List bytes) {
     final archive = ZipDecoder().decodeBytes(bytes);
 
+    // An href is a URL, so `Chapter%201.xhtml` names `Chapter 1.xhtml`. A bare
+    // `%` in a file name is not an encoding and must not stop the book opening.
+    String decoded(String name) {
+      try {
+        return Uri.decodeFull(name);
+      } on ArgumentError {
+        return name;
+      }
+    }
+
     String? readFile(String path) {
       final normalised = path.replaceAll('\\', '/');
+      final wanted = {normalised, decoded(normalised)};
       for (final entry in archive.files) {
         if (!entry.isFile) continue;
-        if (entry.name == normalised ||
-            Uri.decodeFull(entry.name) == normalised) {
+        if (wanted.contains(entry.name) ||
+            wanted.contains(decoded(entry.name))) {
           return utf8.decode(entry.readBytes() ?? [], allowMalformed: true);
         }
       }
@@ -131,7 +153,7 @@ class TextDocument {
     if (container == null) throw const FormatException('Not a valid EPUB.');
 
     final opfPath = XmlDocument.parse(container)
-        .findAllElements('rootfile')
+        .findAllElements('rootfile', namespaceUri: '*')
         .first
         .getAttribute('full-path');
     if (opfPath == null) throw const FormatException('EPUB has no OPF.');
@@ -143,7 +165,7 @@ class TextDocument {
 
     // manifest id -> href
     final manifest = <String, String>{};
-    for (final item in opf.findAllElements('item')) {
+    for (final item in opf.findAllElements('item', namespaceUri: '*')) {
       final id = item.getAttribute('id');
       final href = item.getAttribute('href');
       if (id != null && href != null) manifest[id] = href;
@@ -154,7 +176,7 @@ class TextDocument {
 
     // Sequential by necessity: each section's first page number depends on how
     // many pages every earlier section produced.
-    for (final ref in opf.findAllElements('itemref')) {
+    for (final ref in opf.findAllElements('itemref', namespaceUri: '*')) {
       final href = manifest[ref.getAttribute('idref')];
       if (href == null) continue;
 
