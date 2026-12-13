@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audiobook_reader/models/book.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/models/reading_anchor.dart';
 import 'package:audiobook_reader/services/document/chapter_index.dart';
 import 'package:audiobook_reader/services/playback/media_player_service.dart';
@@ -123,7 +124,7 @@ mixin ReaderPlayback<T extends StatefulWidget> on State<T> {
   void initPlayback() {
     PlaybackRemote.instance.claim(_remote);
     tts.addListener(_notifyRemote);
-    tts.voice = settings.voiceFor(book.id);
+    tts.voice = settings.narratorFor(book.id, tts.availableVoices);
     tts.pronunciations = settings.pronunciations;
     final rate = settings.rateFor(book.id);
     if (rate != null) unawaited(tts.setRate(rate));
@@ -146,6 +147,27 @@ mixin ReaderPlayback<T extends StatefulWidget> on State<T> {
       },
     );
     _offerSleepResume();
+  }
+
+  /// Learn the book's language once, with [detect], and give it a narrator who
+  /// speaks it. Call once the host can read its text.
+  ///
+  /// Remembered per book, "unknown" included, so later opens cost nothing.
+  /// A user's own choice of language or voice for the book always wins.
+  Future<void> resolveLanguage(Future<BookLanguage?> Function() detect) async {
+    if (!settings.languageDetected(book.id)) {
+      BookLanguage? found;
+      try {
+        found = await detect();
+      } catch (_) {
+        // An unreadable sample leaves the voice as it was, not the reader
+        // broken; it is retried on the next open.
+        return;
+      }
+      await settings.cacheDetectedLanguage(book.id, found);
+    }
+    if (!mounted) return;
+    tts.voice = settings.narratorFor(book.id, tts.availableVoices);
   }
 
   /// Call from the host's `dispose`, before the [TtsService] is disposed.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audiobook_reader/models/book.dart';
 import 'package:audiobook_reader/services/document/chapter_index.dart';
+import 'package:audiobook_reader/services/document/language_detector.dart';
 import 'package:audiobook_reader/services/document/text_document.dart';
 import 'package:audiobook_reader/services/library/classifier.dart';
 import 'package:audiobook_reader/services/playback/media_player_service.dart';
@@ -193,6 +194,8 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       unawaited(widget.settings.setPageCount(widget.book.id, doc.pageCount));
       unawaited(widget.settings.markOpened(widget.book.id));
       _resolveType();
+      unawaited(resolveLanguage(
+          () async => LanguageDetector.detect(_middleSample(doc))));
       _splitSentences();
     } catch (e) {
       if (!mounted) return;
@@ -216,14 +219,15 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     if (cached != null) {
       return;
     }
-    final middle = doc.pages
-        .skip((doc.pageCount * 0.2).floor())
-        .take(5)
-        .map((p) => p.text)
-        .join('\n');
-    final result = BookClassifier.classify(middle);
+    final result = BookClassifier.classify(_middleSample(doc));
     widget.settings.cacheClassification(widget.book.id, result.type);
   }
+
+  static String _middleSample(TextDocument doc) => doc.pages
+      .skip((doc.pageCount * 0.2).floor())
+      .take(5)
+      .map((p) => p.text)
+      .join('\n');
 
   void _splitSentences() {
     final text = _currentPage?.text ?? '';
@@ -465,6 +469,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
         readerMenu(() => [
               ...listeningEntries(),
               ...notesEntries(),
+              voiceEntry(),
               exportEntry(),
               menuToggle('Follow the voice', _autoScroll,
                   () => _autoScroll = !_autoScroll),

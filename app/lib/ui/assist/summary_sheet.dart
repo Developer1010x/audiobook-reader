@@ -134,6 +134,7 @@ class _SummarySheetState extends State<SummarySheet> {
               n,
               n,
               ocrFallback: ocr,
+              language: widget.settings.bookLanguage(widget.book.id),
               onProgress: (stage) {
                 if (mounted) setState(() => _stage = stage);
               },
@@ -287,7 +288,8 @@ class _SummarySheetState extends State<SummarySheet> {
             pageCount: widget.pageCount,
             textOfPage: (n) => widget.textProvider != null
                 ? widget.textProvider!(n, n)
-                : ReaderService.pageText(widget.book, n),
+                : ReaderService.pageText(widget.book, n,
+                    language: widget.settings.bookLanguage(widget.book.id)),
             onGoToPage: widget.onGoToPage,
           ),
           const Divider(height: 36),

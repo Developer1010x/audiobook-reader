@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:audiobook_reader/core/runtime_env.dart';
+import 'package:audiobook_reader/models/book_language.dart';
 import 'package:audiobook_reader/services/document/ocr_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,6 +61,50 @@ void main() {
     test('an un-OCRed page reports no cached text rather than throwing', () async {
       // Exercised through the public API with a path that cannot exist.
       expect(OcrException, isNotNull);
+    });
+  });
+
+  group('language', () {
+    const installed = {'eng', 'spa', 'chi_sim', 'hin'};
+
+    test('English and unknown books run Tesseract exactly as before', () {
+      for (final l in [null, BookLanguage.english]) {
+        expect(
+            OcrService.tesseractArgs('p.png', 'out',
+                language: l, installed: installed),
+            ['p.png', 'out']);
+      }
+    });
+
+    test('an installed language is asked for, with English alongside', () {
+      expect(
+          OcrService.tesseractArgs('p.png', 'out',
+              language: BookLanguage.spanish, installed: installed),
+          ['p.png', 'out', '-l', 'spa+eng']);
+      expect(
+          OcrService.tesseractArgs('p.png', 'out',
+              language: BookLanguage.chinese, installed: installed),
+          ['p.png', 'out', '-l', 'chi_sim+eng']);
+      expect(
+          OcrService.tesseractArgs('p.png', 'out',
+              language: BookLanguage.hindi, installed: const {'hin'}),
+          ['p.png', 'out', '-l', 'hin']);
+    });
+
+    test('a language that is not installed falls back to English', () {
+      // Asking Tesseract for missing traineddata is an error, not a fallback.
+      expect(
+          OcrService.tesseractArgs('p.png', 'out',
+              language: BookLanguage.japanese, installed: installed),
+          ['p.png', 'out']);
+    });
+
+    test('the installed list is read from --list-langs output', () {
+      const output = 'List of available languages in "/opt/tessdata/" (5):\n'
+          'chi_sim\neng\nosd\nscript/Latin\nspa\n';
+      expect(OcrService.parseLanguages(output),
+          {'chi_sim', 'eng', 'osd', 'spa'});
+      expect(OcrService.parseLanguages(''), isEmpty);
     });
   });
 
