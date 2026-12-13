@@ -10,7 +10,7 @@ natural voice), OCR scanned PDF pages, and — when you ask — get study aids f
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
 reaches a third party unless you name a cloud provider yourself.
 
-**[Download 2.0.0](https://github.com/Developer1010x/audiobook-reader/releases/latest)** for
+**[Download the latest version](https://github.com/Developer1010x/audiobook-reader/releases/latest)** for
 Linux, macOS and Windows · [Get started](#get-started) · [Screenshots](#screenshots)
 
 ![Audier reading Frankenstein aloud, highlighting each sentence as it is spoken, then pausing](docs/screenshots/read-aloud.gif)
