@@ -17,10 +17,12 @@ import 'package:audiobook_reader/ui/reader/reader_actions.dart';
 import 'package:audiobook_reader/ui/reader/reader_chrome.dart';
 import 'package:audiobook_reader/ui/reader/reader_playback.dart';
 import 'package:audiobook_reader/ui/reader/reader_shortcuts.dart';
+import 'package:audiobook_reader/ui/reader/slide_view.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-/// Reader for `.txt`, `.md` and `.epub`.
+/// Reader for `.txt`, `.md`, `.epub` and office files; slides from `.pptx`
+/// and `.odp` are laid out as slides.
 ///
 /// These have no fixed page geometry, so unlike the PDF reader there is nothing
 /// to render — the text is laid out by Flutter. That makes follow-along
@@ -58,6 +60,10 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   int _sentenceOffset = 0;
   double _fontSize = 17;
   late bool _night = widget.settings.nightMode;
+
+  /// Speaker notes shown under each slide. Off by default: the slide is what
+  /// the audience sees, and the notes are a click away.
+  bool _showNotes = false;
 
   /// First pages of the book's sections, for the "end of chapter" sleep ending.
   ChapterIndex _chapters = ChapterIndex.empty;
@@ -156,6 +162,13 @@ class _TextReaderScreenState extends State<TextReaderScreen>
           if (page.number >= start && page.number <= end) page.text,
       ].join('\n\n');
 
+  /// What the AI reads: slides come with their speaker notes, which often
+  /// carry the explanation the slide only hints at.
+  String _aiTextOf(int start, int end) => [
+        for (final page in _doc?.pages ?? const <TextPage>[])
+          if (page.number >= start && page.number <= end) page.textWithNotes,
+      ].join('\n\n');
+
   @override
   Future<void> speakAt(int pageNumber, int sentence,
       {required bool resume}) async {
@@ -227,7 +240,13 @@ class _TextReaderScreenState extends State<TextReaderScreen>
 
   void _splitSentences() {
     final text = _currentPage?.text ?? '';
-    final matches = RegExp(r'[^.!?]*[.!?]+[\s"”)\]]*|[^.!?]+$').allMatches(text);
+    // Slide lines rarely end in a full stop, so on a slide a line break ends a
+    // sentence too — otherwise the title and every bullet would be read, and
+    // highlighted, as one breathless run.
+    final pattern = _doc?.isSlides ?? false
+        ? RegExp(r'[^.!?\n]*[.!?]+[ \t"”)\]]*\n*|[^.!?\n]+\n*')
+        : RegExp(r'[^.!?]*[.!?]+[\s"”)\]]*|[^.!?]+$');
+    final matches = pattern.allMatches(text);
     final sentences = <_Sentence>[];
     for (final match in matches) {
       final raw = match.group(0) ?? '';
@@ -305,7 +324,8 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     noteSpeechStart(_page, index);
     setState(() => _activeSentence = index);
     await _tts.speakSegments(
-      _sentences.sublist(index).map((s) => s.text).toList(),
+      // A bullet is layout, not a word; some voices say it aloud.
+      _sentences.sublist(index).map((s) => s.text.replaceAll('•', '')).toList(),
     );
   }
 
@@ -338,6 +358,9 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     _goToPage(_page + 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || sleep.hasExpired) return;
+      // A blank page (an image-only slide) has nothing to say; without this
+      // read-aloud would stop there instead of carrying on.
+      if (_sentences.isEmpty) return _autoAdvance();
       unawaited(_speakFrom(0));
     });
   }
@@ -422,7 +445,8 @@ class _TextReaderScreenState extends State<TextReaderScreen>
         title: widget.book.title,
         position: doc == null
             ? null
-            : 'Page $_page of ${doc.pageCount} · ${widget.book.ext.toUpperCase()}',
+            : '${doc.isSlides ? 'Slide' : 'Page'} $_page of ${doc.pageCount} · '
+                '${widget.book.ext.toUpperCase()}',
       ),
       // Only the controls reached for mid-sentence stay as icons. The rest moved
       // into a menu when Car Mode and the sleep timer arrived: nine actions
@@ -507,6 +531,60 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     final highlight = base.copyWith(
       backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.28),
     );
+    // A slide's title is the start of its text; the sentences inside it are
+    // set large, the way the slide itself sets them.
+    final titleEnd = page.title?.length ?? 0;
+    final title = base.copyWith(
+      fontSize: _fontSize * 1.6,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+    );
+    final titleHighlight =
+        title.copyWith(backgroundColor: highlight.backgroundColor);
+    TextStyle styleOf(int i) {
+      final active = i == _activeSentence;
+      if (_sentences[i].start < titleEnd) return active ? titleHighlight : title;
+      return active ? highlight : base;
+    }
+
+    final text = SelectableText.rich(
+      contextMenuBuilder: (context, editable) {
+        final value = editable.textEditingValue;
+        final selected = value.selection.textInside(value.text);
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: editable.contextMenuAnchors,
+          buttonItems: [
+            ...editable.contextMenuButtonItems,
+            ContextMenuButtonItem(
+              label: 'Highlight',
+              onPressed: () {
+                ContextMenuController.removeAny();
+                annotate(selected);
+              },
+            ),
+            ContextMenuButtonItem(
+              label: 'Read from here',
+              onPressed: () {
+                ContextMenuController.removeAny();
+                _speakFromOffset(value.selection.start);
+              },
+            ),
+          ],
+        );
+      },
+      TextSpan(
+        children: [
+          for (var i = 0; i < _sentences.length; i++)
+            TextSpan(
+              text: _sentences[i].text,
+              style: styleOf(i),
+              // Tap a sentence to start reading from exactly there.
+              recognizer: _sentences[i].recognizer,
+            ),
+        ],
+      ),
+      style: base,
+    );
 
     return Scrollbar(
       controller: _scroll,
@@ -517,44 +595,17 @@ class _TextReaderScreenState extends State<TextReaderScreen>
           child: ConstrainedBox(
             // A comfortable measure — long lines are hard to track by eye.
             constraints: const BoxConstraints(maxWidth: 720),
-            child: SelectableText.rich(
-              contextMenuBuilder: (context, editable) {
-                final value = editable.textEditingValue;
-                final selected = value.selection.textInside(value.text);
-                return AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: editable.contextMenuAnchors,
-                  buttonItems: [
-                    ...editable.contextMenuButtonItems,
-                    ContextMenuButtonItem(
-                      label: 'Highlight',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        annotate(selected);
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: 'Read from here',
-                      onPressed: () {
-                        ContextMenuController.removeAny();
-                        _speakFromOffset(value.selection.start);
-                      },
-                    ),
-                  ],
-                );
-              },
-              TextSpan(
-                children: [
-                  for (var i = 0; i < _sentences.length; i++)
-                    TextSpan(
-                      text: _sentences[i].text,
-                      style: i == _activeSentence ? highlight : base,
-                      // Tap a sentence to start reading from exactly there.
-                      recognizer: _sentences[i].recognizer,
-                    ),
-                ],
-              ),
-              style: base,
-            ),
+            child: _doc?.isSlides ?? false
+                ? SlideView(
+                    isEmpty: page.text.isEmpty,
+                    night: _night,
+                    notes: page.notes,
+                    showNotes: _showNotes,
+                    onToggleNotes: () =>
+                        setState(() => _showNotes = !_showNotes),
+                    child: text,
+                  )
+                : text,
           ),
         ),
       ),
@@ -634,7 +685,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
                   settings: widget.settings,
                   initialPage: _page,
                   pageCount: doc.pageCount,
-                  textProvider: (start, end) async => _textOf(start, end),
+                  textProvider: (start, end) async => _aiTextOf(start, end),
                   readNext: widget.readNext,
                 ),
               ),

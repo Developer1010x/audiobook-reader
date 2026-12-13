@@ -31,11 +31,16 @@ void main() {
       touch('b.epub');
       touch('c.txt');
       touch('d.md');
-      touch('notes.docx');
+      touch('e.docx');
+      touch('f.pptx');
+      touch('g.odt');
+      touch('h.odp');
+      touch('sheet.xlsx');
       touch('cover.png');
 
       final books = await LibraryService.scan(root.path);
-      expect(books.map((b) => b.title).toList()..sort(), ['a', 'b', 'c', 'd']);
+      expect(books.map((b) => b.title).toList()..sort(),
+          ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     });
 
     test('skips macOS AppleDouble stubs', () async {

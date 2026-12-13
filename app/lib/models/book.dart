@@ -96,6 +96,10 @@ class Book {
 
   String get path => file.path;
 
+  /// Slides rather than prose: read a slide at a time, and explained rather
+  /// than summarised by default.
+  bool get isPresentation => const {'pptx', 'odp'}.contains(ext);
+
   /// Stable identity across runs. The path is the natural key — two files with
   /// the same title are genuinely different books.
   String get id => file.path;

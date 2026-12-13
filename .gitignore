@@ -15,6 +15,14 @@
 *.fb2
 *.txt          # books often arrive as .txt — code uses .py, so this is safe to block
 *.md.book      # any exported book text
+# Documents and slides, which the app opens too — lecture decks and notes are
+# as private as any book:
+*.docx
+*.doc
+*.odt
+*.pptx
+*.ppt
+*.odp
 
 # Any local data / library / cache directory the app might create:
 /data/

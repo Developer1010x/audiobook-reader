@@ -94,6 +94,18 @@ class SettingsService {
 
   Future<void> setAiMode(AiMode mode) => _prefs.setString('ai_mode', mode.name);
 
+  /// Kept apart from [aiMode]: a deck wants explaining, and choosing Teach for
+  /// a lesson should not turn every novel into lesson plans, nor the other way
+  /// round.
+  AiMode get slidesAiMode {
+    final v = _prefs.getString('ai_mode_slides');
+    return AiMode.values.firstWhere((m) => m.name == v,
+        orElse: () => AiMode.explain);
+  }
+
+  Future<void> setSlidesAiMode(AiMode mode) =>
+      _prefs.setString('ai_mode_slides', mode.name);
+
   SummaryLength get summaryLength {
     final v = _prefs.getString('summary_length');
     return SummaryLength.values.firstWhere((l) => l.name == v,

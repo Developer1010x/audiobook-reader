@@ -4,7 +4,7 @@
 
 **A private, local-first reader and audiobook player for the books you already own.**
 
-Open any PDF, EPUB, Markdown or text file. Read it on screen, have it read aloud (in a
+Open any PDF, EPUB, Word or OpenDocument file, PowerPoint deck, Markdown or text file. Read it on screen, have it read aloud (in a
 natural voice), OCR scanned PDF pages, and — when you ask — get study aids from a local or cloud model.
 
 Your books are read where they sit. Nothing is copied, uploaded or modified, and nothing
@@ -32,13 +32,13 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 
 | | |
 |---|---|
-| **Reads four formats** | PDF with real page rendering, EPUB parsed from the OPF spine, and Markdown and plain text shown as written (Markdown notation is not rendered). The last three get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
+| **Reads books, documents and slides** | PDF with real page rendering; EPUB parsed from the OPF spine; Word (`.docx`) and OpenDocument text (`.odt`) with headings, lists and tables; PowerPoint (`.pptx`) and OpenDocument (`.odp`) decks shown a slide at a time, title first, with the speaker notes a click away; Markdown and plain text shown as written (Markdown notation is not rendered). All but PDF get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
 | **Reads aloud** | A natural voice (Kokoro, ten narrators) that runs on your computer, downloaded once from Settings. Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
 | **Follows along** | Highlights the sentence being read and scrolls with it. Tap a sentence to start reading from it |
 | **Pauses properly** | Resumes from the same word. Pause for a set time, after this sentence or at the end of the page, and rewind a little after a long break |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
 | **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
-| **Studies with you** | Summaries, flashcards, key terms and more, and questions about the whole book answered with page numbers. Runs on your computer with Ollama, or with your own Claude, OpenAI or Gemini key |
+| **Studies with you** | Summaries, flashcards, key terms and more, and questions about the whole book answered with page numbers. **Explain** takes a slide or page apart for a learner, with an example and a diagram; **Teach** turns it into a lesson outline, a question for the class and the misconceptions to expect. Decks open on Explain, with an "Explain this slide" button. Runs on your computer with Ollama, or with your own Claude, OpenAI or Gemini key |
 | **Remembers** | Bookmarks and saved highlights with notes (copy them out as Markdown), resume position per book, reading streaks and a 14-day sparkline |
 | **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
 | **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by the natural voice and encoded by ffmpeg |
@@ -73,7 +73,7 @@ These use public-domain books from [Project Gutenberg](https://www.gutenberg.org
 
 ## The privacy boundary
 
-**Always local** — library scanning, PDF rendering, EPUB parsing, text extraction, OCR,
+**Always local** — library scanning, PDF rendering, EPUB, Word, PowerPoint and OpenDocument parsing, text extraction, OCR,
 speech synthesis, covers, bookmarks, reading stats, and the Ollama model.
 
 **The one crossing for book text** — choosing a cloud provider sends the page range you
@@ -95,7 +95,7 @@ release.
 
 API keys are entered in Settings and kept in the platform's secure store (through
 `flutter_secure_storage`), never in preferences and never in a file in this repository.
-`.gitignore` blocks the common book formats and WAV, MP3 and OGG audio, so an accidental
+`.gitignore` blocks the common book, document and slide formats and WAV, MP3 and OGG audio, so an accidental
 `git add .` is unlikely to leak a library. It does not block `.md` books or `.m4b` exports.
 
 ---
@@ -118,8 +118,8 @@ new versions itself.
 
 ### 2. Choose your books
 
-On first launch, pick the folder where your books are. Audier reads `.pdf`, `.epub`, `.md`
-and `.txt` files in it and all its subfolders, and never changes, moves or uploads them.
+On first launch, pick the folder where your books are. Audier reads `.pdf`, `.epub`, `.docx`, `.odt`,
+`.pptx`, `.odp`, `.md` and `.txt` files in it and all its subfolders, and never changes, moves or uploads them.
 
 No books to hand? This downloads four public-domain ones into a sample folder:
 

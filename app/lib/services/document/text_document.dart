@@ -9,7 +9,10 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
-/// A plain-text book — `.txt`, `.md` or `.epub` — loaded into synthetic pages.
+part 'office_document.dart';
+
+/// A flowed-text book — `.txt`, `.md`, `.epub`, or an office file (`.docx`,
+/// `.odt`, and slides from `.pptx`/`.odp`) — loaded into synthetic pages.
 ///
 /// These formats have no page concept of their own: a text file is one long
 /// stream, and an EPUB paginates differently on every screen size. So the app
@@ -25,10 +28,19 @@ import 'package:xml/xml.dart';
 class TextDocument {
   final List<TextPage> pages;
 
-  /// Chapter titles from the EPUB spine, empty for txt/md.
+  /// Chapter titles from the EPUB spine, document headings or slide titles;
+  /// empty for txt/md.
   final List<TextChapter> chapters;
 
-  const TextDocument({required this.pages, this.chapters = const []});
+  /// One page per slide, each with a [TextPage.title] and perhaps
+  /// [TextPage.notes]. The reader lays these out as slides, not as prose.
+  final bool isSlides;
+
+  const TextDocument({
+    required this.pages,
+    this.chapters = const [],
+    this.isSlides = false,
+  });
 
   int get pageCount => pages.length;
 
@@ -38,12 +50,18 @@ class TextDocument {
   /// the parse. Judge the off-thread decision on the decompressed estimate.
   static const _zipTextRatio = 3;
 
-  static bool handles(String ext) => const {'txt', 'md', 'epub'}.contains(ext);
+  static bool handles(String ext) => const {
+        'txt', 'md', 'epub', 'docx', 'odt', 'pptx', 'odp',
+      }.contains(ext);
 
   static Future<TextDocument> open(Book book) async {
     final bytes = await File(book.path).readAsBytes();
     return switch (book.ext) {
       'epub' => _parse(_parseEpub, bytes, bytes.length * _zipTextRatio, 'epub'),
+      'docx' => _parse(_parseDocx, bytes, bytes.length * _zipTextRatio, 'docx'),
+      'odt' => _parse(_parseOdt, bytes, bytes.length * _zipTextRatio, 'odt'),
+      'pptx' => _parse(_parsePptx, bytes, bytes.length * _zipTextRatio, 'pptx'),
+      'odp' => _parse(_parseOdp, bytes, bytes.length * _zipTextRatio, 'odp'),
       _ => _parse(_parsePlain, bytes, bytes.length, 'text'),
     };
   }
@@ -208,8 +226,28 @@ class TextDocument {
 
 class TextPage {
   final int number;
+
+  /// What is shown and read aloud. For a slide this starts with [title].
   final String text;
-  const TextPage({required this.number, required this.text});
+
+  /// A slide's title, which [text] begins with. Null for prose pages.
+  final String? title;
+
+  /// A slide's speaker notes. Kept out of [text] because they are the
+  /// presenter's script, not what the audience sees or hears read out.
+  final String? notes;
+
+  const TextPage({
+    required this.number,
+    required this.text,
+    this.title,
+    this.notes,
+  });
+
+  /// What an AI is given: the slide plus its notes, which often hold the
+  /// explanation the slide itself only hints at.
+  String get textWithNotes =>
+      notes == null ? text : '$text\n\nSpeaker notes:\n$notes';
 }
 
 class TextChapter {
