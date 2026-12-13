@@ -153,6 +153,7 @@ mixin ReaderActions<T extends StatefulWidget> on ReaderPlayback<T> {
   Widget readerMenu(List<PopupMenuEntry<VoidCallback>> Function() entries) =>
       PopupMenuButton<VoidCallback>(
         icon: const Icon(Icons.more_vert),
+        tooltip: 'More options',
         onSelected: (action) => action(),
         itemBuilder: (_) => entries(),
       );

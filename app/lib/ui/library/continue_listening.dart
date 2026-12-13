@@ -71,13 +71,21 @@ class ContinueListening extends StatelessWidget {
                                 ?.copyWith(color: scheme.onSurfaceVariant)),
                       ],
                       const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 5,
-                          color: Brand.voiceDeep,
-                          backgroundColor: scheme.surfaceContainerHighest,
+                      // Its own node: merged into the card, it made the whole
+                      // card announce itself as a progress bar.
+                      Semantics(
+                        container: true,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                            semanticsLabel: 'Listening progress',
+                            color: theme.brightness == Brightness.dark
+                                ? Brand.voiceDeep
+                                : Brand.voiceOnPaper,
+                            backgroundColor: scheme.surfaceContainerHighest,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),

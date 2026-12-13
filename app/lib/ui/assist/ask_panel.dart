@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audiobook_reader/models/book.dart';
 import 'package:audiobook_reader/services/llm/llm_error.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
@@ -7,6 +9,7 @@ import 'package:audiobook_reader/services/rag/suggested_questions.dart';
 import 'package:audiobook_reader/ui/assist/ai_setup.dart';
 import 'package:audiobook_reader/ui/assist/markdown_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 /// Ask a question about the whole book, and see how the answer was found.
 class AskPanel extends StatefulWidget {
@@ -167,6 +170,12 @@ class _AskPanelState extends State<AskPanel> {
         _answer = answer;
         _aiWhy = setup.choice.why;
       });
+      // Once, when it is done: the answer streams in word by word, and a live
+      // region on it would read every fragment.
+      if (MediaQuery.supportsAnnounceOf(context)) {
+        unawaited(SemanticsService.sendAnnouncement(
+            View.of(context), 'Answer ready', Directionality.of(context)));
+      }
     } on Cancelled {
       // Asked for; nothing to explain.
     } catch (e) {
@@ -191,7 +200,10 @@ class _AskPanelState extends State<AskPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Ask this book', style: theme.textTheme.labelLarge),
+        Semantics(
+          header: true,
+          child: Text('Ask this book', style: theme.textTheme.labelLarge),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: _question,
@@ -225,7 +237,10 @@ class _AskPanelState extends State<AskPanel> {
         ],
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          Semantics(
+            liveRegion: true,
+            child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ),
         ],
         if (text != null) ...[
           const SizedBox(height: 14),

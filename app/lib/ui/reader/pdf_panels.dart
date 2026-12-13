@@ -40,6 +40,7 @@ class OutlinePanel extends StatelessWidget {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close, size: 18),
+                  tooltip: 'Close contents',
                   onPressed: onClose,
                 ),
               ],
@@ -176,6 +177,7 @@ class PdfSearchBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
+        tooltip: 'Close search',
         onPressed: onClose,
       ),
       title: TextField(

@@ -132,7 +132,10 @@ class _PauseSheetState extends State<PauseSheet> {
 
   Widget _heading(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-        child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+        child: Semantics(
+          header: true,
+          child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+        ),
       );
 
   Widget _switch(String title, String hint, bool value,

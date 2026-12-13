@@ -162,7 +162,17 @@ class ReaderTransport extends StatelessWidget {
         if (MediaQuery.sizeOf(context).width >= 780)
           SizedBox(
             width: 110,
-            child: Slider(value: tts.rate, min: 0.1, max: 1.0, onChanged: onRate),
+            child: Slider(
+              value: tts.rate,
+              min: 0.1,
+              max: 1.0,
+              // The label is for screen readers; continuous sliders show no
+              // value bubble, and this one should not start.
+              label: 'Reading speed',
+              showValueIndicator: ShowValueIndicator.never,
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+              onChanged: onRate,
+            ),
           ),
       ],
     );

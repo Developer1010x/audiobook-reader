@@ -298,20 +298,28 @@ Future<AnnotationEdit?> showAnnotationEditor({
                       if (c != HighlightColor.none)
                         Padding(
                           padding: const EdgeInsets.only(right: 10),
-                          child: InkWell(
-                            onTap: () => setState(() => color = c),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                color: colorFor(c, theme),
-                                shape: BoxShape.circle,
-                                border: color == c
-                                    ? Border.all(
-                                        color: theme.colorScheme.onSurface,
-                                        width: 2)
-                                    : null,
+                          child: Tooltip(
+                            message: c.name,
+                            child: Semantics(
+                              button: true,
+                              inMutuallyExclusiveGroup: true,
+                              selected: color == c,
+                              child: InkWell(
+                                onTap: () => setState(() => color = c),
+                                borderRadius: BorderRadius.circular(20),
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: colorFor(c, theme),
+                                    shape: BoxShape.circle,
+                                    border: color == c
+                                        ? Border.all(
+                                            color: theme.colorScheme.onSurface,
+                                            width: 2)
+                                        : null,
+                                  ),
+                                ),
                               ),
                             ),
                           ),

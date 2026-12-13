@@ -91,6 +91,7 @@ class BookRow extends StatelessWidget {
       trailing: IconButton(
         icon: Icon(favourite ? Icons.star : Icons.star_border,
             color: favourite ? Colors.amber : null),
+        tooltip: favourite ? 'Remove from favourites' : 'Favourite',
         onPressed: onToggleFavourite,
       ),
     );
