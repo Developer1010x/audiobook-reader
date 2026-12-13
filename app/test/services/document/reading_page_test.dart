@@ -129,4 +129,28 @@ void main() {
       expect(paragraphs, ['A', '```\nx\n\ny']);
     });
   });
+
+  group('slides', () {
+    test('the title is a heading; every line is its own sentence', () {
+      final page = ReadingPage.slide(
+        'Photosynthesis\n\n• Light is absorbed\n  • By chlorophyll\n• Sugar is made',
+        title: 'Photosynthesis',
+      );
+      expect(page.blocks.first.kind, BlockKind.heading);
+      expect(page.blocks.first.text, 'Photosynthesis');
+      expect(page.blocks[1].kind, BlockKind.paragraph);
+      expect([for (final s in page.sentences) s.text.trim()],
+          ['Photosynthesis', '• Light is absorbed', '• By chlorophyll', '• Sugar is made']);
+      // Offsets still land on the text drawn.
+      for (final s in page.sentences) {
+        expect(page.text.substring(s.start, s.end), s.text);
+      }
+    });
+
+    test('a slide with no title is all body', () {
+      final page = ReadingPage.slide('Questions?');
+      expect(page.blocks.single.kind, BlockKind.paragraph);
+      expect(page.sentences.single.text, 'Questions?');
+    });
+  });
 }

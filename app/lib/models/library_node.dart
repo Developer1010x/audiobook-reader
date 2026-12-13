@@ -33,8 +33,19 @@ class LibraryFolder {
   static LibraryFolder build(List<Book> books, String rootPath) {
     final root = LibraryFolder(name: p.basename(rootPath), path: rootPath);
 
+    // Books share directories — twenty to a folder is typical — so each
+    // directory is resolved once. `p.relative` and the walk below were most of
+    // the cost of building a 5,000-book tree, repeated for every book.
+    final byDirectory = <String, LibraryFolder>{};
+
     for (final book in books) {
-      final relative = p.relative(p.dirname(book.path), from: rootPath);
+      final directory = p.dirname(book.path);
+      final known = byDirectory[directory];
+      if (known != null) {
+        known.books.add(book);
+        continue;
+      }
+      final relative = p.relative(directory, from: rootPath);
       final segments = relative == '.' ? <String>[] : p.split(relative);
 
       var current = root;
@@ -52,6 +63,7 @@ class LibraryFolder {
         }
       }
       current.books.add(book);
+      byDirectory[directory] = current;
     }
 
     _sort(root);

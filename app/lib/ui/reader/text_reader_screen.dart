@@ -38,9 +38,11 @@ import 'package:flutter/rendering.dart';
 /// highlighting *easier* than in the PDF: each sentence is a TextSpan, so the
 /// spoken one can simply be styled, and tapping one starts reading there.
 ///
-/// Markdown is rendered rather than shown as source, through the same
-/// [ReadingPage] blocks as plain text, so headings and lists keep sentence
-/// highlighting and tap-to-read.
+/// Every format draws through one renderer, [ReadingPageView]: Markdown is
+/// rendered rather than shown as source, slides are laid out as title and
+/// lines inside a [SlideView], and the rest is plain paragraphs. So sentence
+/// and word highlighting, tap-to-read and saved highlights work the same in
+/// all of them.
 class TextReaderScreen extends StatefulWidget {
   final Book book;
   final SettingsService settings;
@@ -49,6 +51,12 @@ class TextReaderScreen extends StatefulWidget {
 
   /// Start reading aloud as soon as the book is open.
   final bool autoPlay;
+
+  /// The voice, for a test to stand in for; normally the screen makes its
+  /// own, and either way it disposes of it.
+  @visibleForTesting
+  final TtsService? tts;
+
   const TextReaderScreen({
     super.key,
     required this.book,
@@ -56,6 +64,7 @@ class TextReaderScreen extends StatefulWidget {
     required this.stats,
     this.readNext,
     this.autoPlay = false,
+    this.tts,
   });
 
   @override
@@ -73,7 +82,14 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   bool _loading = true;
 
   int _page = 1;
-  int? _activeSentence;
+
+  /// The spoken sentence. A notifier, so that following the voice repaints
+  /// only the page text: a `setState` per sentence rebuilt the whole screen,
+  /// app bar and transport included, 424 widgets each time.
+  final _active = ValueNotifier<int?>(null);
+  int? get _activeSentence => _active.value;
+  set _activeSentence(int? value) => _active.value = value;
+
   int _sentenceOffset = 0;
 
   /// The word being spoken, its segment already turned into a sentence index.
@@ -116,7 +132,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
   @override
   void initState() {
     super.initState();
-    _tts = TtsService()..addListener(_onTts);
+    _tts = (widget.tts ?? TtsService())..addListener(_onTts);
     _tts.onSegment = (index) {
       if (!mounted) return;
       final active = index == null ? null : _sentenceOffset + index;
@@ -124,7 +140,13 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       // highlight by reporting null, and that must not clear the resume point.
       if (active != null) noteSpoken(active);
       _word.value = null;
-      setState(() => _activeSentence = active);
+      // Car Mode shows the sentence in its overlay, which is built with the
+      // screen; otherwise only the paragraphs listening to [_active] need to change.
+      if (inCarMode) {
+        setState(() => _activeSentence = active);
+      } else {
+        _activeSentence = active;
+      }
       if (active != null && _autoScroll) _scrollTo(active);
     };
     _tts.followWords = widget.settings.wordHighlight;
@@ -329,8 +351,8 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     // sentence with nothing on screen to show for it.
     if (inCarMode || index < 0 || index >= _sentences.length || !_scroll.hasClients) return;
     final sentence = _sentences[index];
-    final paragraph = _blockKeys[sentence.block]?.currentContext?.findRenderObject();
-    if (paragraph is! RenderParagraph || !paragraph.hasSize) return;
+    final paragraph = _paragraphIn(_blockKeys[sentence.block]?.currentContext?.findRenderObject());
+    if (paragraph == null || !paragraph.hasSize) return;
     final local = sentence.start - _view.blocks[sentence.block].start;
     final position = TextPosition(offset: local);
     final caret = paragraph.getOffsetForCaret(position, Rect.zero);
@@ -350,6 +372,15 @@ class _TextReaderScreenState extends State<TextReaderScreen>
       unawaited(_scroll.animateTo(target,
           duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic));
     }
+  }
+
+  /// The paragraph a block's text is laid out in. Selectable text wraps it
+  /// (a mouse region for the text cursor), so it is looked for, not assumed.
+  static RenderParagraph? _paragraphIn(RenderObject? node) {
+    if (node == null || node is RenderParagraph) return node as RenderParagraph?;
+    RenderParagraph? found;
+    node.visitChildren((child) => found ??= _paragraphIn(child));
+    return found;
   }
 
   TextPage? get _currentPage {
@@ -449,6 +480,7 @@ class _TextReaderScreenState extends State<TextReaderScreen>
     for (final recognizer in _recognizers) {
       recognizer.dispose();
     }
+    _active.dispose(); // after the TTS, whose dispose may still report a stop
     super.dispose();
   }
 
@@ -618,7 +650,10 @@ class _TextReaderScreenState extends State<TextReaderScreen>
                 style: base,
                 recognizers: _recognizers,
                 blockKeys: _blockKeys,
-                activeSentence: _activeSentence,
+                // The page listens to the voice itself: a new sentence
+                // rebuilds the paragraph it leaves and the one it enters,
+                // not this screen.
+                active: _active,
                 // Only the paragraph being spoken listens to the word, so the
                 // word walking along the sentence repaints just that.
                 word: _tts.followWords ? _word : null,

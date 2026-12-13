@@ -34,7 +34,7 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 |---|---|
 | **Reads books, documents and slides** | PDF with real page rendering; EPUB parsed from the OPF spine; Word (`.docx`) and OpenDocument text (`.odt`) with headings, lists and tables; PowerPoint (`.pptx`) and OpenDocument (`.odp`) decks shown a slide at a time, title first, with the speaker notes a click away; Markdown rendered (headings, lists, code, tables and Mermaid flowcharts); and plain text. All but PDF get synthetic pages, so page numbers, resume and page ranges work as they do for PDF |
 | **Reads aloud** | A natural voice (Kokoro) that runs on your computer, downloaded once from Settings, with narrators for English, Spanish, French, Italian, Portuguese, Hindi, Japanese and Chinese. Each book's language is detected on the device and given a narrator who speaks it (change either from the Voice menu). Sentences are prepared a little ahead, so playback starts in about a second. Without it: Piper if installed, otherwise the system voice |
-| **Follows along** | Highlights the sentence being read and scrolls with it. Tap a sentence to start reading from it |
+| **Follows along** | Highlights the sentence being read, and the word being spoken inside it (in books, documents, slides and PDFs; can be turned off in Settings), and scrolls with it. Tap a sentence to start reading from it |
 | **Pauses properly** | Resumes from the same word. Pause for a set time, after this sentence or at the end of the page, and rewind a little after a long break |
 | **Handles scanned books** | PDF pages with no embedded text are OCRed with Tesseract and the result is cached |
 | **Controls playback** | Tray menu on desktop, media keys on Linux (MPRIS), a sleep timer (duration, end of page or end of chapter, with a fade) and a Car Mode with six large controls |
@@ -320,9 +320,11 @@ faithful, not creative.
   Ollama are run as local programs, so a phone port would need other solutions for them.
 - **Mermaid: flowcharts only.** Sequence, class, Gantt and other diagram types are shown as
   source. Images in Markdown are never loaded; their alt text is shown instead.
-- **Follow-along highlighting** is sentence-level, not word-level. With the Windows or Linux system voice there is none.
-- **Saved highlights are not painted on PDF pages**; they are painted in EPUB, Markdown and
-  text books, and listed for all.
+- **Word highlighting is estimated** for the natural voices, from how far into the sentence's audio
+  playback has got: right to within a word most of the time. The macOS voice reports its words
+  exactly. With the Windows or Linux system voice there is no follow-along highlighting at all.
+- **Saved highlights are not painted on PDF pages**; they are painted in EPUB, Word,
+  OpenDocument, slide, Markdown and text books, and listed for all.
 - **Continuous read-aloud stops at a scanned page** that has not been OCRed yet; press Play
   to OCR and read it.
 - **Media keys work on Linux only** (MPRIS).

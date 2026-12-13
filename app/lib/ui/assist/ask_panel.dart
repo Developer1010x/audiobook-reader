@@ -119,8 +119,11 @@ class _AskPanelState extends State<AskPanel> {
       }
       pages.add((page: n, text: text));
     }
+    // Assigned together, after the await, so a failed preparation never
+    // leaves an older book's index filed under this one.
+    final prepared = await AskBook.prepare(pages);
     _preparedId = widget.book.id;
-    return _prepared = AskBook(pages);
+    return _prepared = prepared;
   }
 
   void _say(String stage) {
