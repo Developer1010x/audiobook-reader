@@ -277,7 +277,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $bundle = 'app/build/windows/x64/runner/Release'
           if (-not (Test-Path $bundle)) { throw "No Windows bundle at $bundle" }
-          Compress-Archive -Path "$bundle/*" `
+          # The same layout the hand-built zips use, and the one the in-app
+          # updater looks for: Audier-<version>-windows\Audier\...
+          $root = "Audier-${{ needs.version.outputs.version }}-windows"
+          New-Item -ItemType Directory -Path "$root/Audier" -Force | Out-Null
+          Copy-Item -Path "$bundle/*" -Destination "$root/Audier" -Recurse
+          Compress-Archive -Path $root `
             -DestinationPath "audiobook-reader-${{ needs.version.outputs.version }}-windows-x64.zip"
 
       - uses: actions/upload-artifact@v4
