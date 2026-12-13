@@ -82,6 +82,17 @@ class TextDocument {
   /// Decode as UTF-8, falling back to Latin-1 rather than throwing — older text
   /// files in a personal library are frequently not UTF-8.
   static String _decode(Uint8List bytes) {
+    // UTF-16, which Windows Notepad saves as "Unicode", announces itself with
+    // a byte-order mark. Read as Latin-1 it is every other letter a NUL.
+    if (bytes.length >= 2 &&
+        ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+            (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+      final little = bytes[0] == 0xFF;
+      return String.fromCharCodes([
+        for (var i = 2; i + 1 < bytes.length; i += 2)
+          little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+      ]);
+    }
     try {
       return utf8.decode(bytes);
     } on FormatException {

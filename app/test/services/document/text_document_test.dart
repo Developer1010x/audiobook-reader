@@ -113,6 +113,25 @@ void main() {
       expect(doc.pages.first.text, 'café');
     });
 
+    test('a UTF-16 file, as Windows Notepad saves "Unicode", reads as text',
+        () async {
+      const text = 'Héllo there.';
+      final le = File('${tmp.path}/le.txt')
+        ..writeAsBytesSync([
+          0xFF, 0xFE,
+          for (final c in text.codeUnits) ...[c & 0xFF, c >> 8],
+        ]);
+      final be = File('${tmp.path}/be.txt')
+        ..writeAsBytesSync([
+          0xFE, 0xFF,
+          for (final c in text.codeUnits) ...[c >> 8, c & 0xFF],
+        ]);
+      for (final f in [le, be]) {
+        final doc = await TextDocument.open(bookFor(f, 'txt'));
+        expect(doc.pages.single.text, text, reason: f.path);
+      }
+    });
+
     test('an empty file produces no pages rather than crashing', () async {
       final file = File('${tmp.path}/empty.txt')..writeAsStringSync('');
       final doc = await TextDocument.open(bookFor(file, 'txt'));
