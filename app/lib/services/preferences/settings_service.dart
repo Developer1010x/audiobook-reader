@@ -278,6 +278,26 @@ class SettingsService {
   Future<void> clearPausedAt(String bookId) =>
       _prefs.remove('paused_at:$bookId');
 
+  // ── updates ──
+  /// Look for a new version once a day. On by default; it only asks GitHub
+  /// which version is newest, and sends nothing about the user or their books.
+  bool get updatesAuto => _prefs.getBool('updates_auto') ?? true;
+  Future<void> setUpdatesAuto(bool value) =>
+      _prefs.setBool('updates_auto', value);
+
+  DateTime? get updatesCheckedAt {
+    final ms = _prefs.getInt('updates_checked_at');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setUpdatesCheckedAt(DateTime when) =>
+      _prefs.setInt('updates_checked_at', when.millisecondsSinceEpoch);
+
+  /// A version the user chose to skip, so it is not offered again.
+  String? get skippedVersion => _prefs.getString('updates_skipped');
+  Future<void> setSkippedVersion(String version) =>
+      _prefs.setString('updates_skipped', version);
+
   // ── car mode ──
   /// Keep the screen on in Car Mode. On by default: a screen that sleeps while
   /// driving means fumbling to wake it, which is the situation Car Mode exists

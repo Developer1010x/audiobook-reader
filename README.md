@@ -43,6 +43,7 @@ That constraint drives the whole design — see [The privacy boundary](#the-priv
 | **Organises** | Folder tree, search, favourites, "Continue reading" and suggested books; the library rescans when files change |
 | **Exports audiobooks** | A book to one `.m4b` with chapter markers, rendered by the natural voice and encoded by ffmpeg |
 | **Fixes pronunciation** | A list of names and terms the voice gets wrong, applied to book read-aloud and export |
+| **Keeps itself up to date** | Offers new versions on macOS, Windows and Linux, checks each download against its published checksum, and restarts into the new one |
 | **Keyboard on desktop** | Space play/pause, Shift+Space pause after the sentence, ←/→ sentence, ↑/↓ speed, PgUp/PgDn page, ⌘/Ctrl+B bookmark, ⌘/Ctrl+F search (PDF), Esc back |
 | **Plays your own audio** | Background audio from a folder, or control of other media players (Linux) |
 
@@ -86,6 +87,11 @@ selected to that provider. It is never implicit:
   needs a saved key and asks the first time;
 - questions about a book are searched for locally, so only the matching passages are sent;
 - a failing local model raises an error instead of quietly rerouting your book.
+
+**Updates** — once a day Audier asks GitHub which version is newest. Nothing about you or
+your books is sent, and it can be turned off in Settings → Updates. An update is only
+installed when you choose it, after the download matches the checksum published with the
+release.
 
 API keys are entered in Settings and kept in the platform's secure store (through
 `flutter_secure_storage`), never in preferences and never in a file in this repository.

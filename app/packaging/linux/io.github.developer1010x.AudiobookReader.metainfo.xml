@@ -104,6 +104,11 @@
   </screenshots>
 
   <releases>
+    <release version="2.0.1" date="2026-12-13">
+      <description>
+        <p>Automatic updates, a new icon and simpler AI settings.</p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-13">
       <description>
         <p>A natural voice, real pause, and AI help for every book.</p>

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audiobook_reader/core/app_version.dart';
 import 'package:audiobook_reader/core/system_info.dart';
 import 'package:audiobook_reader/services/document/ocr_service.dart';
 import 'package:audiobook_reader/services/library/cover_service.dart';
@@ -12,8 +13,10 @@ import 'package:audiobook_reader/services/llm/summary_cache.dart';
 import 'package:audiobook_reader/services/preferences/settings_service.dart';
 import 'package:audiobook_reader/services/preferences/theme_controller.dart';
 import 'package:audiobook_reader/services/rag/meaning_index.dart';
+import 'package:audiobook_reader/services/updates/updater.dart';
 import 'package:audiobook_reader/ui/assist/ai_setup.dart';
 import 'package:audiobook_reader/ui/settings/model_manager_sheet.dart';
+import 'package:audiobook_reader/ui/settings/update_dialog.dart';
 import 'package:audiobook_reader/ui/settings/voice_tile.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -482,6 +485,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('Updates', style: theme.textTheme.titleMedium),
+          ),
+          SwitchListTile(
+            title: const Text('Check for updates automatically'),
+            subtitle: const Text(
+              'Once a day, asks GitHub which version is newest. Nothing about '
+              'you or your books is sent.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: widget.settings.updatesAuto,
+            onChanged: (v) async {
+              await widget.settings.setUpdatesAuto(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.system_update_alt),
+            title: const Text('Check now'),
+            subtitle: Text('This is Audier $appVersion',
+                style: const TextStyle(fontSize: 12)),
+            trailing: _checking
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : null,
+            onTap: _checking ? null : _checkForUpdate,
+          ),
+          const Divider(height: 32),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text('Library', style: theme.textTheme.titleMedium),
           ),
           ListTile(
@@ -549,6 +583,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         for (final id in [..._mainCloud, ..._otherCloud])
           if (_hasKey[id] ?? false) id,
       ].length;
+
+  bool _checking = false;
+
+  Future<void> _checkForUpdate() async {
+    setState(() => _checking = true);
+    final release = await Updater().check();
+    await widget.settings.setUpdatesCheckedAt(DateTime.now());
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (release == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('You have the latest version, or GitHub could not be '
+              'reached.')));
+      return;
+    }
+    await showUpdateDialog(context, release);
+  }
 
   /// What Auto would use right now, or null until known.
   String? _autoNow;
